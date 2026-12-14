@@ -1,0 +1,12 @@
+# Rust build outputs & compiled binaries
+/target/
+*.exe
+*.pdb
+*.d
+
+# Local scratch & diagnostics
+website/
+.hallmark/
+crash.log
+.DS_Store
+Thumbs.db

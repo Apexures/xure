@@ -1,0 +1,9 @@
+pub mod astro;
+pub mod currency;
+pub mod launcher;
+pub mod lyrics;
+pub mod math;
+pub mod prayer;
+pub mod qr;
+pub mod translate;
+pub mod weather;
