@@ -884,17 +884,30 @@ impl AppHost {
             extra_dirty = true;
         }
 
-        // Auto-Hide Slim Top-Edge Strip: stays 5px tall until cursor touches top edge (y <= 5) above Notch!
+        // Idle Auto-Hide Thin Line: shrinks to a 4.5px top-edge hairline after 3.5s idle,
+        // and wakes up immediately when cursor touches the top edge or live activity is running!
         if self.app.config.auto_hide_strip && !self.app.expanded {
             let pill = self.app.current_pill_rect();
             let in_strip_x = lx_cur >= (pill.x - 24.0) && lx_cur <= (pill.x + pill.w + 24.0);
-            let want_reveal = if self.app.strip_revealed {
-                in_strip_x && ly_cur <= pill.y + pill.h + 14.0 && !want_ghost
+            let cursor_touching = if self.app.strip_revealed {
+                in_strip_x && ly_cur <= pill.y + pill.h + 12.0 && !want_ghost
             } else {
-                in_strip_x && ly_cur <= 5.0 && !want_ghost
+                in_strip_x && ly_cur <= 6.0 && !want_ghost
             };
-            if want_reveal != self.app.strip_revealed {
-                self.app.strip_revealed = want_reveal;
+            if cursor_touching || self.app.has_live_activity() {
+                if cursor_touching {
+                    self.app.last_active_at = Instant::now();
+                }
+                if !self.app.strip_revealed {
+                    self.app.strip_revealed = true;
+                    self.app.sync_targets();
+                    extra_dirty = true;
+                }
+            } else if self.app.strip_revealed
+                && self.app.hover_since.is_none()
+                && self.app.last_active_at.elapsed().as_secs_f32() >= 3.5
+            {
+                self.app.strip_revealed = false;
                 self.app.sync_targets();
                 extra_dirty = true;
             }

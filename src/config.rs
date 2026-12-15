@@ -202,7 +202,7 @@ impl Default for XureConfig {
             auto_lyrics: true,
             notch_size: NotchSize::Medium,
             notch_position: NotchPosition::Center,
-            auto_hide_strip: false,
+            auto_hide_strip: true,
             language: Language::Id,
             open_mode: OpenMode::Hover,
             fullscreen_auto_hide: true,

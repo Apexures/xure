@@ -61,8 +61,8 @@ const COLLAPSED_PEEK_H: f32 = 46.0;
 const COLLAPSED_HUD_W: f32 = 264.0;
 const COLLAPSED_H: f32 = 36.0;
 const COLLAPSED_HUD_H: f32 = 38.0;
-const STRIP_W: f32 = 132.0;
-const STRIP_H: f32 = 5.0;
+const STRIP_W: f32 = 120.0;
+const STRIP_H: f32 = 4.5;
 const HOVER_OPEN_DELAY_MS: u128 = 180;
 /// Balanced visual vocal lookahead (ms) compensating for Chrome SMTC + Windows DWM frame pipeline
 /// without rushing ahead of the singer (sweet spot between 0ms and 550ms).
@@ -219,6 +219,7 @@ pub struct NotchApp {
     // Interactive mascot, idle animation & toast
     pub mascot: MascotState,
     pub started_at: Instant,
+    pub last_active_at: Instant,
     pub idle_secs: u64,
     pub toast: Option<ToastBanner>,
 
@@ -276,7 +277,7 @@ impl NotchApp {
             dodge_until: None,
             ghost_cooldown_until: None,
             iridescent_until: None,
-            strip_revealed: false,
+            strip_revealed: true,
             hover_since: None,
             active_tab: NotchTab::Media,
             // Asymmetric Dynamic Island springs: crisp horizontal lead + organic vertical settle!
@@ -379,6 +380,7 @@ impl NotchApp {
             mirror_bmp: None,
             mascot: MascotState::new(),
             started_at: Instant::now(),
+            last_active_at: Instant::now(),
             idle_secs: 0,
             toast: None,
             bg_tx,
@@ -408,6 +410,7 @@ impl NotchApp {
 
     pub fn set_expanded(&mut self, expand: bool) {
         self.expanded = expand;
+        self.last_active_at = Instant::now();
         if !expand {
             self.opened_via_hover = false;
             self.active_input = ActiveInput::None;
@@ -644,6 +647,18 @@ impl NotchApp {
             && self.media_snap.has_session
             && self.media_snap.is_playing
             && (self.quick_timer_running || self.pomodoro.running)
+    }
+
+    pub fn has_live_activity(&self) -> bool {
+        (self.media_snap.has_session && self.media_snap.is_playing)
+            || self.quick_timer_running
+            || self.pomodoro.running
+            || self.drag_hovering
+            || self.toast.is_some()
+            || self.volume_hud_until.map(|t| Instant::now() < t).unwrap_or(false)
+            || self.brightness_hud_until.map(|t| Instant::now() < t).unwrap_or(false)
+            || self.lock_hud.as_ref().map(|(_, _, t)| Instant::now() < *t).unwrap_or(false)
+            || self.track_peek_until.map(|t| Instant::now() < t).unwrap_or(false)
     }
 
     pub fn sync_targets(&mut self) {
@@ -2373,18 +2388,27 @@ impl NotchApp {
 
         // Auto-Hide Slim Top-Edge Strip (5px indicator line — zero tab overlap!)
         if !self.expanded && !self.drag_hovering && pill.h <= 12.0 {
+            let sh = pill.h.max(4.0);
+            let sy = if self.config.notch_style == crate::theme::NotchStyle::FloatingIsland { 2.0 } else { 0.0 };
             let strip_col = if self.media_snap.has_session && self.media_snap.is_playing {
                 self.album_accent.unwrap_or(pal.accent)
             } else {
-                pal.border
+                D2D1_COLOR_F { a: 0.72, ..pal.accent }
             };
-            r.fill_rounded_rect(pill.x, 0.0, pill.w, pill.h.max(4.0), pill.h * 0.5, pal.bg_top);
             r.fill_rounded_rect(
-                pill.x + 14.0,
-                (pill.h - 2.5).max(1.0) * 0.5,
-                (pill.w - 28.0).max(24.0),
-                2.5,
-                1.25,
+                pill.x,
+                sy,
+                pill.w,
+                sh,
+                sh * 0.5,
+                D2D1_COLOR_F { a: 0.90, ..pal.bg_top },
+            );
+            r.fill_rounded_rect(
+                pill.x + 12.0,
+                sy + (sh - 2.0).max(1.0) * 0.5,
+                (pill.w - 24.0).max(24.0),
+                2.0,
+                1.0,
                 strip_col,
             );
             if ghost_active {

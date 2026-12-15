@@ -314,11 +314,11 @@ impl Strings {
     pub fn pos_center(&self) -> &'static str { if self.id { "Tengah" } else { "Center" } }
     pub fn pos_right(&self) -> &'static str { if self.id { "Kanan" } else { "Right" } }
     pub fn set_auto_hide_strip(&self) -> &'static str {
-        if self.id { "Auto-Hide Strip Tipis (Anti-Halang Tab)" } else { "Auto-Hide Slim Top Strip" }
+        if self.id { "Auto-Hide Garis Tipis Saat Idle" } else { "Auto-Hide to Thin Line When Idle" }
     }
     pub fn set_auto_hide_strip_desc(&self) -> &'static str {
-        if self.id { "Ciutkan Notch jadi garis 5px di tepi atas, muncul saat kursor menyentuh atas layar" }
-        else { "Collapse Notch to a 5px top-edge bar, revealing when cursor touches top edge" }
+        if self.id { "Ciutkan Notch jadi garis tipis di tepi atas saat idle, muncul lagi saat disentuh kursor" }
+        else { "Shrink Notch to a thin top-edge line when idle, revealing when cursor touches top edge" }
     }
     pub fn set_open_mode(&self) -> &'static str { if self.id { "Cara Membuka Notch" } else { "Notch Trigger Mode" } }
     pub fn set_open_mode_desc(&self) -> &'static str {
