@@ -9,7 +9,7 @@
 [![Portable](https://img.shields.io/badge/Portable-~1%20MB%20Single%20EXE-2EA043?style=for-the-badge)](https://github.com/Apexures/xure/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 
-[**Download Xure.exe (Latest Release)**](https://github.com/Apexures/xure/releases/latest) · [Screenshots](#-screenshots) · [Features](#-features) · [Cara Pasang](#-cara-pasang-install) · [Cara Hapus](#-cara-hapus-uninstall)
+[**Download Xure.exe (Latest Release)**](https://github.com/Apexures/xure/releases/latest) · [Screenshots](#-screenshots) · [Features](#-features) · [Cara Pasang](#-cara-pasang-install) · [Cara Tutup](#-cara-menutup-aplikasi) · [Cara Hapus](#-cara-hapus-uninstall)
 
 <br/>
 
@@ -122,11 +122,23 @@ cargo build --release
 
 ---
 
+## ❌ Cara Menutup Aplikasi
+
+Karena Xure berjalan di latar belakang, menutup jendela **Pengaturan** (`×`) atau melipat Notch tidak akan mematikan aplikasi. Untuk **keluar sepenuhnya dari Xure**:
+
+1. Lihat pojok kanan bawah taskbar Windows (**System Tray**). *(Kalau tidak langsung terlihat, klik ikon panah **`^`** / **Show hidden icons**).*
+2. Cari ikon **Xure** (kotak gelap dengan huruf **X** biru).
+3. **Klik kanan** ikon tersebut → pilih **Keluar dari Xure** (*Quit Xure*).
+
+> **Tips:** Kalau hanya ingin **melipat tampilan Notch** (bukan menutup aplikasi), cukup klik di luar area Notch atau tekan `Ctrl + Alt + N`.
+
+---
+
 ## 🗑️ Cara Hapus (Uninstall)
 
 Tidak perlu lewat Control Panel — cukup 3 langkah:
 
-1. **Tutup Xure**: Klik kanan ikon **Xure** di pojok kanan bawah layar (System Tray) → pilih **Keluar dari Xure**. *(Kalau sebelumnya menyalakan "Mulai bersama Windows", matikan dulu di Pengaturan sebelum keluar.)*
+1. **Tutup Xure** lewat **System Tray** di pojok kanan bawah layar (klik kanan ikon **Xure** → **Keluar dari Xure**). *(Jika sebelumnya menyalakan "Mulai bersama Windows", matikan dulu di Pengaturan sebelum keluar.)*
 2. **Hapus file `Xure.exe`** yang kamu download tadi.
 3. *(Opsional — hapus sisa pengaturan)*: Tekan `Win + R`, ketik `%LOCALAPPDATA%`, lalu hapus folder **`Xure`**.
 
