@@ -6,7 +6,7 @@
 
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Apexures/xure/releases/latest)
 [![Built with Rust](https://img.shields.io/badge/Rust-Native%20Win32%20%2B%20D2D-F74C00?style=for-the-badge&logo=rust&logoColor=white)](https://github.com/Apexures/xure)
-[![Portable](https://img.shields.io/badge/Portable-~1%20MB%20Single%20EXE-2EA043?style=for-the-badge)](https://github.com/Apexures/xure/releases/latest)
+[![Portable](https://img.shields.io/badge/Portable-~1.25%20MB%20Single%20EXE-2EA043?style=for-the-badge)](https://github.com/Apexures/xure/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)](LICENSE)
 
 [**Download Xure.exe (Latest Release)**](https://github.com/Apexures/xure/releases/latest) · [Screenshots](#-screenshots) · [Features](#-features) · [Cara Pasang](#-cara-pasang-install) · [Cara Tutup](#-cara-menutup-aplikasi) · [Cara Hapus](#-cara-hapus-uninstall)
@@ -57,9 +57,39 @@ Built with pure **Rust + Win32 + Direct3D 11 + Direct2D + DirectWrite + DirectCo
     </td>
   </tr>
   <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/media-cassette.png" alt="Cassette Deck Player Skin with Sound Jelly Visualizer"/><br/>
+      <sub><b>Cassette Deck &amp; Sound Jelly</b> — Animated reels synced to track progress with reactive visualizer</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/media-holocd.png" alt="Holo CD Player Skin with Radial Halo Visualizer"/><br/>
+      <sub><b>Holo CD &amp; Radial Halo</b> — Rainbow sheen disc with circular audio halo</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/theme-crt-dotmatrix.png" alt="CRT Phosphor Theme with Dot Matrix Silhouette and Scanlines"/><br/>
+      <sub><b>CRT Green + Dot Matrix</b> — Retro phosphor palette with scanline overlay</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/theme-matte-paper.png" alt="Matte Paper Minimal Theme"/><br/>
+      <sub><b>Matte Paper</b> — Warm high-readability editorial light surface</sub>
+    </td>
+  </tr>
+  <tr>
     <td colspan="2" align="center">
-      <img src="assets/screenshots/settings.png" alt="Liquid Glass Settings Window with Silhouettes, 8 Themes, Accent Picker, and Xure Bot Customization" width="680"/><br/>
-      <sub><b>Settings</b> — Live preview, 4 silhouettes, 8 themes, auto-chameleon accent, Xure Bot styles & behavior controls</sub>
+      <img src="assets/screenshots/settings.png" alt="Settings Appearance with 7 Silhouettes, 11 Themes, Live Preview, and Accent Picker" width="680"/><br/>
+      <sub><b>Settings — Appearance</b> — Live preview, 7 silhouettes, 11 themes, searchable 8-section sidebar, presets &amp; JSON export/import</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/settings-motion.png" alt="Settings Motion Section with Spring Presets, Ripples, Particles, and Performance Guard"/><br/>
+      <sub><b>Settings — Motion</b> — Spring physics, squash &amp; stretch, ripples, particles &amp; Performance Guard</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/settings-media.png" alt="Settings Media Section with Player Skins, Visualizers, Scrubber, and Lyrics Controls"/><br/>
+      <sub><b>Settings — Media</b> — Player skins, dual visualizers, waveform scrubber &amp; karaoke options</sub>
     </td>
   </tr>
 </table>
@@ -68,7 +98,7 @@ Built with pure **Rust + Win32 + Direct3D 11 + Direct2D + DirectWrite + DirectCo
 
 ## ✨ Features
 
-### Liquid Glass v2, Shaders, Silhouettes & Living Mascot
+### Liquid Glass, Shaders, Silhouettes & Living Mascot
 - **7 Silhouettes**: *Classic Notch*, *Floating Island*, *Cyber HUD*, *Minimal Edge*, *Stealth Hairline*, *Dot Matrix*, and *Cassette Frame* — plus **Split Dual-Pill Island** with true **Direct2D GPU Gooey Metaball** bridge (`GaussianBlur` + `ColorMatrix` alpha threshold).
 - **11 Themes**: *Auto Windows*, *Liquid Glass* (wallpaper blur or opt-in **Live Refraction Lensing** with DRM fallback), *Obsidian OLED*, *Crystal Light*, *Midnight Nord*, *Catppuccin Mocha*, *Warm Titanium*, *Cyber Neon*, *CRT Green* (with scanlines), *Matte Paper*, and *Nothing Mono*.
 - **Full Motion & FX Suite (100% Tunable in Settings)**: Spring presets (*Calm/Balanced/Snappy/Bouncy*), Velocity **Squash & Stretch**, cursor-tracking **Specular Sheen & Micro-Parallax**, click/bass **Shockwave Ripples**, milestone **Particle Bursts**, **Dock-Style Tab Magnification**, **Audio-Reactive Living Border**, **Circadian Tint & Weather Particles**, **Top-Edge Mini Ambilight**, and **Magnetic Drag-to-Reposition**.
