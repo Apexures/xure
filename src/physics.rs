@@ -1,3 +1,65 @@
+use serde::{Deserialize, Serialize};
+
+/// Preset feel for notch morphing springs, selectable in Settings → Motion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SpringPreset {
+    Calm,
+    Balanced,
+    Snappy,
+    Bouncy,
+}
+
+impl Default for SpringPreset {
+    fn default() -> Self {
+        Self::Balanced
+    }
+}
+
+impl SpringPreset {
+    pub const ALL: [SpringPreset; 4] = [
+        SpringPreset::Calm,
+        SpringPreset::Balanced,
+        SpringPreset::Snappy,
+        SpringPreset::Bouncy,
+    ];
+
+    /// Returns `(size_stiffness, size_damping)` tuned for 60Hz–240Hz organic motion.
+    pub fn size_params(self) -> (f32, f32) {
+        match self {
+            Self::Calm => (175.0, 26.0),
+            Self::Balanced => (260.0, 25.0),
+            Self::Snappy => (360.0, 30.0),
+            Self::Bouncy => (310.0, 17.0),
+        }
+    }
+
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::Calm, true) => "Tenang",
+            (Self::Calm, false) => "Calm",
+            (Self::Balanced, true) => "Seimbang",
+            (Self::Balanced, false) => "Balanced",
+            (Self::Snappy, true) => "Sigap",
+            (Self::Snappy, false) => "Snappy",
+            (Self::Bouncy, true) => "Membal",
+            (Self::Bouncy, false) => "Bouncy",
+        }
+    }
+}
+
+/// Computes velocity-driven squash & stretch factors `(sx, sy)` with subtle mass preservation.
+pub fn squash_stretch(vx: f32, vy: f32, intensity: f32) -> (f32, f32) {
+    let k = intensity.clamp(0.0, 1.0);
+    if k <= 0.001 {
+        return (1.0, 1.0);
+    }
+    let sx_delta = (vx.abs() / 3200.0).min(0.055) * k;
+    let sy_delta = (vy.abs() / 2200.0).min(0.065) * k;
+    let sx = (1.0 + sx_delta - sy_delta * 0.42).clamp(0.94, 1.07);
+    let sy = (1.0 + sy_delta - sx_delta * 0.35).clamp(0.94, 1.08);
+    (sx, sy)
+}
+
 /// Damped spring physics for smooth, organic notch animations.
 #[derive(Debug, Clone, Copy)]
 pub struct Spring {
@@ -63,5 +125,13 @@ mod tests {
         }
         assert!((s.value - 100.0).abs() < 0.1);
         assert!(!s.is_moving());
+    }
+
+    #[test]
+    fn squash_stretch_respects_zero_and_bounds() {
+        assert_eq!(squash_stretch(5000.0, 5000.0, 0.0), (1.0, 1.0));
+        let (sx, sy) = squash_stretch(9000.0, 0.0, 1.0);
+        assert!(sx > 1.0 && sx <= 1.07);
+        assert!(sy < 1.0 && sy >= 0.94);
     }
 }

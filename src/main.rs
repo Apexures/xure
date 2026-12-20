@@ -57,8 +57,8 @@ use crate::system::media::MediaCommand;
 use crate::theme::{rgba, Palette};
 use crate::system::fullscreen::{
     idle_seconds, is_fullscreen_app_active, register_global_hotkeys, trim_working_set,
-    unregister_global_hotkeys, HK_COLOR_PICKER, HK_QUICK_TOOLS, HK_SCREEN_SNIP, HK_SMART_OCR,
-    HK_TOGGLE_NOTCH,
+    unregister_global_hotkeys, HK_BOSS_KEY, HK_COLOR_PICKER, HK_QUICK_TOOLS, HK_SCREEN_SNIP,
+    HK_SMART_OCR, HK_TOGGLE_NOTCH,
 };
 use crate::system::tray::{
     TrayIcon, TRAY_CMD_COLOR, TRAY_CMD_OCR, TRAY_CMD_PIN, TRAY_CMD_POMODORO, TRAY_CMD_QUICK,
@@ -73,6 +73,13 @@ const NOTCH_CLASS: &str = "XureNotchWindowClass";
 const SETTINGS_CLASS: &str = "XureSettingsWindowClass";
 const DIMMER_CLASS: &str = "XureDimmerWindowClass";
 const FLOAT_LYRICS_CLASS: &str = "XureFloatingLyricsWindowClass";
+const AMBILIGHT_CLASS: &str = "XureAmbilightWindowClass";
+const TELEPROMPTER_CLASS: &str = "XureTeleprompterWindowClass";
+const OSD_CLASS: &str = "XureKeystrokeOsdWindowClass";
+const TELEPROMPTER_W: i32 = 460;
+const TELEPROMPTER_H: i32 = 96;
+const OSD_W: i32 = 340;
+const OSD_H: i32 = 46;
 const FLOAT_LYRICS_W: i32 = 580;
 const FLOAT_LYRICS_H: i32 = 54;
 const TIMER_FRAME: usize = 1;
@@ -87,10 +94,22 @@ struct AppHost {
     settings_hwnd: HWND,
     dimmer_hwnd: HWND,
     float_lyrics_hwnd: HWND,
+    ambilight_hwnd: HWND,
+    teleprompter_hwnd: HWND,
+    osd_hwnd: HWND,
     notch_renderer: D2DRenderer,
     settings_renderer: Option<D2DRenderer>,
     float_lyrics_renderer: Option<D2DRenderer>,
+    ambilight_renderer: Option<D2DRenderer>,
+    teleprompter_renderer: Option<D2DRenderer>,
+    osd_renderer: Option<D2DRenderer>,
+    shake_last_x: i32,
+    shake_last_dir: i32,
+    shake_score: f32,
     notch_backdrop: Option<ID2D1Bitmap1>,
+    live_lens_bmp: Option<ID2D1Bitmap1>,
+    last_lens_capture: Instant,
+    wda_excluded: bool,
     settings_backdrop: Option<ID2D1Bitmap1>,
     app: NotchApp,
     settings: SettingsView,
@@ -184,6 +203,9 @@ fn main() {
         let settings_cls = wide(SETTINGS_CLASS);
         let dimmer_cls = wide(DIMMER_CLASS);
         let float_cls = wide(FLOAT_LYRICS_CLASS);
+        let ambilight_cls = wide(AMBILIGHT_CLASS);
+        let tele_cls = wide(TELEPROMPTER_CLASS);
+        let osd_cls = wide(OSD_CLASS);
 
         for (cls, proc_fn, bg_brush) in [
             (
@@ -198,6 +220,9 @@ fn main() {
                 HBRUSH(GetStockObject(BLACK_BRUSH).0),
             ),
             (&float_cls, passthrough_wndproc, HBRUSH::default()),
+            (&ambilight_cls, passthrough_wndproc, HBRUSH::default()),
+            (&tele_cls, passthrough_wndproc, HBRUSH::default()),
+            (&osd_cls, passthrough_wndproc, HBRUSH::default()),
         ] {
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(proc_fn),
@@ -252,10 +277,22 @@ fn main() {
             settings_hwnd: HWND::default(),
             dimmer_hwnd: HWND::default(),
             float_lyrics_hwnd: HWND::default(),
+            ambilight_hwnd: HWND::default(),
+            teleprompter_hwnd: HWND::default(),
+            osd_hwnd: HWND::default(),
             notch_renderer,
             settings_renderer: None,
             float_lyrics_renderer: None,
+            ambilight_renderer: None,
+            teleprompter_renderer: None,
+            osd_renderer: None,
+            shake_last_x: 0,
+            shake_last_dir: 0,
+            shake_score: 0.0,
             notch_backdrop: None,
+            live_lens_bmp: None,
+            last_lens_capture: Instant::now() - std::time::Duration::from_secs(5),
+            wda_excluded: false,
             settings_backdrop: None,
             app: NotchApp::new(),
             settings: SettingsView::new(),
@@ -683,8 +720,294 @@ impl AppHost {
         self.render_notch_synced(false);
     }
 
+    /// `#12` Click-through feathered top-edge Mini Ambilight glow strip driven by `album_mesh`.
+    fn sync_ambilight_window(&mut self) {
+        let want = self.app.config.appearance.ambilight_enabled
+            && !self.app.hidden_fullscreen
+            && (!self.app.config.appearance.ambilight_music_only
+                || (self.app.media_snap.has_session && self.app.media_snap.is_playing));
+        unsafe {
+            if want {
+                let mon = self.active_monitor;
+                let mw = (mon.right - mon.left).max(100);
+                let mh = ((self.app.config.appearance.ambilight_height * self.dpi_scale).round() as i32).max(12);
+                if self.ambilight_hwnd.0.is_null() {
+                    let hinstance = GetModuleHandleW(None).unwrap_or_default();
+                    let cls = wide(AMBILIGHT_CLASS);
+                    if let Ok(hwnd) = CreateWindowExW(
+                        WS_EX_TOPMOST
+                            | WS_EX_TOOLWINDOW
+                            | WS_EX_NOREDIRECTIONBITMAP
+                            | WS_EX_NOACTIVATE,
+                        PCWSTR(cls.as_ptr()),
+                        PCWSTR(wide("XureAmbilight").as_ptr()),
+                        WS_POPUP,
+                        mon.left,
+                        mon.top,
+                        mw,
+                        mh,
+                        None,
+                        None,
+                        hinstance,
+                        None,
+                    ) {
+                        let rgn = CreateRectRgn(0, 0, 0, 0);
+                        let _ = SetWindowRgn(hwnd, rgn, false);
+                        self.ambilight_renderer = self
+                            .notch_renderer
+                            .new_shared(hwnd, mw as u32, mh as u32, self.dpi)
+                            .ok();
+                        self.ambilight_hwnd = hwnd;
+                        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                    }
+                }
+            } else if !self.ambilight_hwnd.0.is_null() {
+                self.ambilight_renderer = None;
+                let _ = DestroyWindow(self.ambilight_hwnd);
+                self.ambilight_hwnd = HWND::default();
+            }
+        }
+    }
+
+    fn render_ambilight(&mut self) {
+        let Some(ref ar) = self.ambilight_renderer else { return };
+        let mon = self.active_monitor;
+        let w = ((mon.right - mon.left) as f32) / self.dpi_scale;
+        let h = self.app.config.appearance.ambilight_height.clamp(10.0, 64.0);
+        let op = self.app.config.appearance.ambilight_opacity.clamp(0.08, 0.80);
+        let pal = Palette::for_theme(self.app.config.theme, self.app.config.accent, self.app.wallpaper_accent);
+        let [c0, c1, c2] = self.app.album_mesh.unwrap_or([pal.accent, pal.accent, pal.accent]);
+        ar.begin_frame();
+        ar.draw_ambient_glow(w * 0.25, 0.0, w * 0.34, h, c0, op);
+        ar.draw_ambient_glow(w * 0.50, 0.0, w * 0.30, h * 0.92, c1, op * 0.85);
+        ar.draw_ambient_glow(w * 0.75, 0.0, w * 0.34, h, c2, op);
+        ar.end_frame();
+    }
+
+    /// `#27` Ultra-slim click-through Notch Teleprompter floating directly underneath the top camera/notch.
+    fn sync_teleprompter_window(&mut self) {
+        let want = self.app.teleprompter_open && !self.app.hidden_fullscreen;
+        unsafe {
+            if want {
+                if self.teleprompter_hwnd.0.is_null() {
+                    let hinstance = GetModuleHandleW(None).unwrap_or_default();
+                    let cls = wide(TELEPROMPTER_CLASS);
+                    let mon = self.active_monitor;
+                    let tw = ((TELEPROMPTER_W as f32) * self.dpi_scale).round() as i32;
+                    let th = ((TELEPROMPTER_H as f32) * self.dpi_scale).round() as i32;
+                    let tx = mon.left + ((mon.right - mon.left) - tw) / 2;
+                    let ty = mon.top + (44.0 * self.dpi_scale).round() as i32;
+                    if let Ok(hwnd) = CreateWindowExW(
+                        WS_EX_TOPMOST
+                            | WS_EX_TOOLWINDOW
+                            | WS_EX_NOREDIRECTIONBITMAP
+                            | WS_EX_NOACTIVATE,
+                        PCWSTR(cls.as_ptr()),
+                        PCWSTR(wide("XureTeleprompter").as_ptr()),
+                        WS_POPUP,
+                        tx,
+                        ty,
+                        tw,
+                        th,
+                        None,
+                        None,
+                        hinstance,
+                        None,
+                    ) {
+                        let rgn = CreateRectRgn(0, 0, 0, 0);
+                        let _ = SetWindowRgn(hwnd, rgn, false);
+                        self.teleprompter_renderer = self
+                            .notch_renderer
+                            .new_shared(hwnd, tw as u32, th as u32, self.dpi)
+                            .ok();
+                        self.teleprompter_hwnd = hwnd;
+                        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                    }
+                }
+            } else if !self.teleprompter_hwnd.0.is_null() {
+                self.teleprompter_renderer = None;
+                let _ = DestroyWindow(self.teleprompter_hwnd);
+                self.teleprompter_hwnd = HWND::default();
+            }
+        }
+    }
+
+    fn render_teleprompter(&mut self) {
+        let Some(ref tr) = self.teleprompter_renderer else { return };
+        let w = TELEPROMPTER_W as f32;
+        let h = TELEPROMPTER_H as f32;
+        let op = self.app.config.live.teleprompter_opacity.clamp(0.35, 0.98);
+        let fsz = self.app.config.live.teleprompter_font_size.clamp(12.0, 26.0);
+        let script = self.app.current_teleprompter_script();
+        tr.begin_frame();
+        tr.fill_rounded_rect(4.0, 4.0, w - 8.0, h - 8.0, 14.0, rgba(8, 10, 16, op));
+        tr.stroke_rounded_rect(4.5, 4.5, w - 9.0, h - 9.0, 14.0, 1.0, rgba(255, 255, 255, 0.22));
+        tr.push_clip(14.0, 10.0, w - 28.0, h - 20.0);
+        if self.app.config.live.teleprompter_mirror {
+            tr.set_transform_scale_offset(w * 0.5, h * 0.5, -1.0, 1.0, 0.0, 0.0);
+        }
+        let max_scroll = (script.len() as f32 * (fsz * 0.48)).max(120.0);
+        let y_off = 32.0 - (self.app.teleprompter_scroll % max_scroll);
+        tr.draw_text(
+            &script,
+            18.0,
+            y_off,
+            w - 36.0,
+            max_scroll + h,
+            fsz,
+            crate::render::FontWeight::SemiBold,
+            crate::render::TextAlign::Center,
+            true,
+            rgba(250, 252, 255, 0.98),
+        );
+        tr.reset_transform();
+        tr.pop_clip();
+        // Subtle eye-line focus marker dot at top center closest to webcam lens
+        tr.fill_circle(w * 0.5, 10.0, 2.5, rgba(52, 224, 148, 0.90));
+        tr.end_frame();
+    }
+
+    /// `#31` Opt-in floating Keystroke Presenter HUD capsule (click-through, destroyed when idle/OFF).
+    fn sync_keystroke_osd_window(&mut self) {
+        let want = self.app.config.tools.keystroke_osd_enabled
+            && self.app.last_osd_token.is_some()
+            && !self.app.privacy_masked;
+        unsafe {
+            if want {
+                let mon = self.active_monitor;
+                let ow = ((OSD_W as f32) * self.dpi_scale).round() as i32;
+                let oh = ((OSD_H as f32) * self.dpi_scale).round() as i32;
+                let ox = mon.left + ((mon.right - mon.left) - ow) / 2;
+                let oy = match self.app.config.tools.keystroke_osd_pos {
+                    crate::theme::OsdPosition::UnderNotch => mon.top + (50.0 * self.dpi_scale).round() as i32,
+                    crate::theme::OsdPosition::Bottom => mon.bottom - oh - (72.0 * self.dpi_scale).round() as i32,
+                };
+                if self.osd_hwnd.0.is_null() {
+                    let hinstance = GetModuleHandleW(None).unwrap_or_default();
+                    let cls = wide(OSD_CLASS);
+                    if let Ok(hwnd) = CreateWindowExW(
+                        WS_EX_TOPMOST
+                            | WS_EX_TOOLWINDOW
+                            | WS_EX_NOREDIRECTIONBITMAP
+                            | WS_EX_NOACTIVATE,
+                        PCWSTR(cls.as_ptr()),
+                        PCWSTR(wide("XureOSD").as_ptr()),
+                        WS_POPUP,
+                        ox,
+                        oy,
+                        ow,
+                        oh,
+                        None,
+                        None,
+                        hinstance,
+                        None,
+                    ) {
+                        let rgn = CreateRectRgn(0, 0, 0, 0);
+                        let _ = SetWindowRgn(hwnd, rgn, false);
+                        self.osd_renderer = self
+                            .notch_renderer
+                            .new_shared(hwnd, ow as u32, oh as u32, self.dpi)
+                            .ok();
+                        self.osd_hwnd = hwnd;
+                        let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                    }
+                } else {
+                    let _ = SetWindowPos(self.osd_hwnd, HWND_TOPMOST, ox, oy, ow, oh, SWP_NOACTIVATE);
+                }
+            } else if !self.osd_hwnd.0.is_null() {
+                self.osd_renderer = None;
+                let _ = DestroyWindow(self.osd_hwnd);
+                self.osd_hwnd = HWND::default();
+            }
+        }
+    }
+
+    fn render_keystroke_osd(&mut self) {
+        let Some(ref or) = self.osd_renderer else { return };
+        let Some(ref tok) = self.app.last_osd_token else { return };
+        let w = OSD_W as f32;
+        let h = OSD_H as f32;
+        let fsz = self.app.config.tools.keystroke_osd_font.clamp(11.0, 22.0);
+        or.begin_frame();
+        or.fill_rounded_rect(4.0, 4.0, w - 8.0, h - 8.0, 14.0, rgba(10, 14, 22, 0.88));
+        or.stroke_rounded_rect(4.5, 4.5, w - 9.0, h - 9.0, 14.0, 1.1, rgba(64, 156, 255, 0.72));
+        or.draw_text(
+            tok,
+            12.0,
+            4.0,
+            w - 24.0,
+            h - 8.0,
+            fsz,
+            crate::render::FontWeight::Bold,
+            crate::render::TextAlign::Center,
+            false,
+            rgba(250, 252, 255, 0.98),
+        );
+        or.end_frame();
+    }
+
+    /// `#7` Updates opt-in Live Refraction backdrop (excludes Xure from capture + DRM fallback).
+    fn refresh_live_lensing_if_needed(&mut self) {
+        let want = self.app.config.appearance.backdrop_mode == crate::theme::BackdropMode::LiveRefraction
+            && !self.app.hidden_fullscreen
+            && !self.app.perf_throttled;
+        unsafe {
+            if want != self.wda_excluded {
+                self.wda_excluded = want;
+                let aff = if want {
+                    windows::Win32::UI::WindowsAndMessaging::WDA_EXCLUDEFROMCAPTURE
+                } else {
+                    windows::Win32::UI::WindowsAndMessaging::WDA_NONE
+                };
+                let _ = windows::Win32::UI::WindowsAndMessaging::SetWindowDisplayAffinity(self.notch_hwnd, aff);
+            }
+        }
+        if !want {
+            self.live_lens_bmp = None;
+            self.app.live_lensing_fallback = false;
+            return;
+        }
+        let fps = self.app.config.appearance.refraction_fps.clamp(15, 60);
+        let min_ms = (1000 / fps) as u128;
+        if self.last_lens_capture.elapsed().as_millis() < min_ms {
+            return;
+        }
+        self.last_lens_capture = Instant::now();
+        let mon = self.active_monitor;
+        let wx = self.notch_win_left();
+        let pw = ((WINDOW_CANVAS_W as f32) * self.dpi_scale).round() as i32;
+        let ph = ((WINDOW_CANVAS_H as f32) * self.dpi_scale).round() as i32;
+        if let Some((cw, ch, buf)) = crate::system::backdrop::capture_screen_region_pbgra(wx, mon.top, pw, ph) {
+            if let Some(raw_bmp) = self.notch_renderer.create_bitmap_from_pbgra(cw, ch, &buf) {
+                if let Some(lensed) = self.notch_renderer.build_lensing_backdrop_bitmap(
+                    &raw_bmp,
+                    cw,
+                    ch,
+                    self.app.config.appearance.refraction_strength,
+                    self.app.config.appearance.chromatic_dispersion,
+                ) {
+                    self.live_lens_bmp = Some(lensed);
+                    self.app.live_lensing_fallback = false;
+                    return;
+                }
+            }
+        }
+        self.live_lens_bmp = None;
+        self.app.live_lensing_fallback = true;
+    }
+
     fn render_notch_synced(&mut self, vsync: bool) {
-        if self.app.render(&self.notch_renderer, self.notch_backdrop.as_ref(), vsync) {
+        self.refresh_live_lensing_if_needed();
+        let bg = if self.app.config.appearance.backdrop_mode == crate::theme::BackdropMode::Solid
+            || !self.app.config.theme.uses_wallpaper_blur()
+        {
+            None
+        } else if self.app.config.appearance.backdrop_mode == crate::theme::BackdropMode::LiveRefraction {
+            self.live_lens_bmp.as_ref().or(self.notch_backdrop.as_ref())
+        } else {
+            self.notch_backdrop.as_ref()
+        };
+        if self.app.render(&self.notch_renderer, bg, vsync) {
             self.recreate_renderers();
             let _ = self.app.render(&self.notch_renderer, self.notch_backdrop.as_ref(), false);
         }
@@ -953,6 +1276,10 @@ impl AppHost {
         }
         if self.app.pending_launch_color {
             self.app.pending_launch_color = false;
+            crate::ui::overlay::set_loupe_prefs(
+                self.app.config.tools.loupe_wcag_enabled,
+                self.app.config.tools.loupe_harmony_mode,
+            );
             spawn_overlay(OverlayMode::ColorPicker, lang, self.notch_hwnd, self.app.bg_tx.clone());
         }
         if self.app.pending_open_settings {
@@ -962,6 +1289,37 @@ impl AppHost {
         self.sync_floating_lyrics_window(self.app.floating_lyrics);
         if self.app.floating_lyrics && (notch_dirty || self.app.media_snap.is_playing) {
             self.render_floating_lyrics();
+        }
+        self.sync_ambilight_window();
+        if !self.ambilight_hwnd.0.is_null() && (notch_dirty || self.app.media_snap.is_playing) {
+            self.render_ambilight();
+        }
+        self.sync_teleprompter_window();
+        if !self.teleprompter_hwnd.0.is_null() && (notch_dirty || self.app.teleprompter_playing) {
+            self.render_teleprompter();
+        }
+        self.sync_keystroke_osd_window();
+        if !self.osd_hwnd.0.is_null() && notch_dirty {
+            self.render_keystroke_osd();
+        }
+        // `#30` Shake-Cursor-to-Summon File Shelf
+        if self.app.config.tools.shake_summon_enabled && !self.app.expanded && !self.app.hidden_fullscreen {
+            let dx = pt.x - self.shake_last_x;
+            if dx.abs() > 38 {
+                let dir = dx.signum();
+                if self.shake_last_dir != 0 && dir != self.shake_last_dir {
+                    self.shake_score += (dx.abs() as f32).min(110.0);
+                    let threshold = (540.0 - self.app.config.tools.shake_sensitivity * 290.0).clamp(220.0, 480.0);
+                    if self.shake_score >= threshold {
+                        self.shake_score = 0.0;
+                        self.app.open_tab(NotchTab::Shelf, false);
+                        self.app.flash_iridescent(1400);
+                    }
+                }
+                self.shake_last_dir = dir;
+            }
+            self.shake_last_x = pt.x;
+            self.shake_score = (self.shake_score - 220.0 * dt).max(0.0);
         }
 
         let mut vsynced = false;
@@ -1157,6 +1515,14 @@ unsafe extern "system" fn notch_wndproc(
             let y = (((lparam.0 >> 16) & 0xFFFF) as i16 as f32) / host.dpi_scale;
             let _ = SetForegroundWindow(hwnd);
             let _ = SetFocus(hwnd);
+            if !host.app.expanded
+                && host.app.config.motion.drag_to_move
+                && !host.app.config.motion.lock_position
+            {
+                let mut cur = POINT::default();
+                let _ = GetCursorPos(&mut cur);
+                host.app.drag_move_start_x = Some(cur.x as f32);
+            }
             if host.app.handle_click(x, y, hwnd) {
                 host.set_timer_cadence(true);
                 if host.app.pending_notch_relocate {
@@ -1174,6 +1540,27 @@ unsafe extern "system" fn notch_wndproc(
             return LRESULT(0);
         }
         WM_LBUTTONUP => {
+            if let Some(sx) = host.app.drag_move_start_x.take() {
+                let mut cur = POINT::default();
+                let _ = GetCursorPos(&mut cur);
+                let dx = cur.x as f32 - sx;
+                if dx.abs() > 36.0 && host.app.config.motion.drag_to_move && !host.app.config.motion.lock_position {
+                    let mon = host.active_monitor;
+                    let rel = (cur.x - mon.left) as f32 / (mon.right - mon.left).max(1) as f32;
+                    let target = if rel < 0.34 {
+                        crate::config::NotchPosition::Left
+                    } else if rel > 0.66 {
+                        crate::config::NotchPosition::Right
+                    } else {
+                        crate::config::NotchPosition::Center
+                    };
+                    host.app.config.notch_position = target;
+                    host.app.config.save();
+                    host.app.set_expanded(false);
+                    host.relocate_notch_to_monitor(mon);
+                    host.render_notch();
+                }
+            }
             host.app.handle_mouse_up();
             return LRESULT(0);
         }
@@ -1304,7 +1691,14 @@ unsafe extern "system" fn notch_wndproc(
                 }
                 HK_COLOR_PICKER => {
                     host.app.set_expanded(false);
+                    crate::ui::overlay::set_loupe_prefs(
+                        host.app.config.tools.loupe_wcag_enabled,
+                        host.app.config.tools.loupe_harmony_mode,
+                    );
                     spawn_overlay(OverlayMode::ColorPicker, lang, hwnd, host.app.bg_tx.clone());
+                }
+                HK_BOSS_KEY => {
+                    host.app.toggle_privacy_mask();
                 }
                 _ => {}
             }
@@ -1319,6 +1713,16 @@ unsafe extern "system" fn notch_wndproc(
             host.set_timer_cadence(true);
             host.update_notch_hit_region();
             host.render_notch();
+            return LRESULT(0);
+        }
+        0x0219 => {
+            // WM_DEVICECHANGE: DBT_DEVICEARRIVAL (0x8000) / DBT_DEVICEREMOVECOMPLETE (0x8004)
+            if wparam.0 == 0x8000 || wparam.0 == 0x8004 {
+                host.app.on_usb_device_change(wparam.0 == 0x8000);
+                host.set_timer_cadence(true);
+                host.update_notch_hit_region();
+                host.render_notch();
+            }
             return LRESULT(0);
         }
         WM_VOLUME_CHANGED => {
@@ -1434,9 +1838,17 @@ unsafe extern "system" fn settings_wndproc(
             return LRESULT(0);
         }
         WM_MOUSEMOVE => {
-            host.settings.mouse_x = ((lparam.0 & 0xFFFF) as i16 as f32) / host.dpi_scale;
-            host.settings.mouse_y = (((lparam.0 >> 16) & 0xFFFF) as i16 as f32) / host.dpi_scale;
+            let x = ((lparam.0 & 0xFFFF) as i16 as f32) / host.dpi_scale;
+            let y = (((lparam.0 >> 16) & 0xFFFF) as i16 as f32) / host.dpi_scale;
+            if host.settings.handle_mouse_move(x, y, &mut host.app) {
+                host.update_notch_hit_region();
+                host.render_notch();
+            }
             host.render_settings();
+            return LRESULT(0);
+        }
+        WM_LBUTTONUP => {
+            host.settings.handle_mouse_up(&mut host.app);
             return LRESULT(0);
         }
         WM_LBUTTONDOWN => {
@@ -1464,13 +1876,31 @@ unsafe extern "system" fn settings_wndproc(
             }
             return LRESULT(0);
         }
+        WM_CHAR => {
+            if let Some(ch) = char::from_u32(wparam.0 as u32) {
+                if host.settings.handle_char(ch) {
+                    host.render_settings();
+                }
+            }
+            return LRESULT(0);
+        }
         WM_CLOSE => {
             host.close_settings_window();
             return LRESULT(0);
         }
         WM_KEYDOWN => {
+            let ctrl = (GetAsyncKeyState(VK_CONTROL.0 as i32) as u16 & 0x8000) != 0;
+            if ctrl && wparam.0 == b'F' as usize {
+                host.settings.focus_search();
+                host.render_settings();
+                return LRESULT(0);
+            }
             if wparam.0 == 0x1B {
-                host.close_settings_window();
+                if host.settings.clear_search_or_blur() {
+                    host.render_settings();
+                } else {
+                    host.close_settings_window();
+                }
                 return LRESULT(0);
             }
         }
@@ -1638,6 +2068,23 @@ fn render_visual_qa_previews(host: &mut AppHost, out_dir: &str) {
     host.app.content_alpha.target = 1.0;
     host.app.active_tab = NotchTab::Media;
     snap_notch!("qa_notch_media.png");
+    host.app.config.media.player_skin = crate::theme::PlayerSkin::Cassette;
+    host.app.config.media.viz_expanded = crate::theme::VisualizerMode::SoundJelly;
+    host.app.spectrum_bands = [0.30, 0.55, 0.88, 0.72, 0.94, 0.61, 0.80, 0.52, 0.76, 0.44, 0.38, 0.25];
+    snap_notch!("qa_notch_cassette_jelly.png");
+    host.app.config.media.player_skin = crate::theme::PlayerSkin::HoloCd;
+    host.app.config.media.viz_expanded = crate::theme::VisualizerMode::RadialHalo;
+    snap_notch!("qa_notch_holocd_halo.png");
+    host.app.config.theme = crate::theme::ThemeMode::CrtPhosphor;
+    host.app.config.notch_style = crate::theme::NotchStyle::DotMatrix;
+    snap_notch!("qa_notch_crt_dotmatrix.png");
+    host.app.config.theme = crate::theme::ThemeMode::MattePaper;
+    host.app.config.notch_style = crate::theme::NotchStyle::CassetteFrame;
+    snap_notch!("qa_notch_matte_paper.png");
+    host.app.config.theme = crate::theme::ThemeMode::FrostedGlass;
+    host.app.config.notch_style = crate::theme::NotchStyle::Notch;
+    host.app.config.media.player_skin = crate::theme::PlayerSkin::Vinyl;
+    host.app.config.media.viz_expanded = crate::theme::VisualizerMode::Bars;
 
     // 2. Widgets Page 0 (Hourly Weather Curve), Page 1 (Quick Timers), Page 2 (System + Network Sparkline)
     host.app.active_tab = NotchTab::Widgets;
@@ -1730,11 +2177,35 @@ fn render_visual_qa_previews(host: &mut AppHost, out_dir: &str) {
     if let Some(ref sr) = host.settings_renderer {
         save_composited(sr, sx, sy, "qa_settings_appearance.png");
     }
-    host.settings.section = crate::ui::settings::SettingsSection::Behavior;
+    host.settings.section = crate::ui::settings::SettingsSection::Motion;
     host.render_settings();
     host.render_settings();
     if let Some(ref sr) = host.settings_renderer {
-        save_composited(sr, sx, sy, "qa_settings_behavior.png");
+        save_composited(sr, sx, sy, "qa_settings_motion.png");
+    }
+    host.settings.section = crate::ui::settings::SettingsSection::Media;
+    host.render_settings();
+    host.render_settings();
+    if let Some(ref sr) = host.settings_renderer {
+        save_composited(sr, sx, sy, "qa_settings_media.png");
+    }
+    host.settings.section = crate::ui::settings::SettingsSection::Mascot;
+    host.render_settings();
+    host.render_settings();
+    if let Some(ref sr) = host.settings_renderer {
+        save_composited(sr, sx, sy, "qa_settings_mascot.png");
+    }
+    host.settings.section = crate::ui::settings::SettingsSection::Live;
+    host.render_settings();
+    host.render_settings();
+    if let Some(ref sr) = host.settings_renderer {
+        save_composited(sr, sx, sy, "qa_settings_live.png");
+    }
+    host.settings.section = crate::ui::settings::SettingsSection::Tools;
+    host.render_settings();
+    host.render_settings();
+    if let Some(ref sr) = host.settings_renderer {
+        save_composited(sr, sx, sy, "qa_settings_tools.png");
     }
     host.settings.section = crate::ui::settings::SettingsSection::Shortcuts;
     host.render_settings();

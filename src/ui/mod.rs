@@ -175,6 +175,7 @@ pub enum HitAction {
     CycleAmbientSound,
     ToggleWeatherHourly,
     ShelfConvertImage(usize),
+    ShelfHashFile(usize),
     ShelfZipAll,
     ShowQrText(String),
     CloseQr,
@@ -239,6 +240,8 @@ pub enum HitAction {
     ToastCopy,
     ToastDismiss,
     PetMascot,
+    AgentDecision(bool),
+    SkipEyeBreak,
 }
 
 #[derive(Debug, Clone)]
@@ -249,6 +252,10 @@ pub struct HitZone {
 
 pub enum BgResult {
     Lyrics(LyricsTrack),
+    LyricsTranslated {
+        track_key: String,
+        lines: Vec<String>,
+    },
     Weather(WeatherData),
     Rates(ExchangeRates),
     TranslateAnswer(Result<String, String>),

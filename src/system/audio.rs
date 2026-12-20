@@ -40,6 +40,7 @@ pub struct BatteryStatus {
     pub has_battery: bool,
     pub percent: u8,
     pub charging: bool,
+    pub battery_saver: bool,
     pub remaining_minutes: Option<u32>,
 }
 
@@ -51,6 +52,7 @@ pub fn get_battery_status() -> BatteryStatus {
         }
         let has_battery = (sps.BatteryFlag & 128) == 0 && sps.BatteryLifePercent <= 100;
         let charging = sps.ACLineStatus == 1;
+        let battery_saver = (sps.SystemStatusFlag & 1) != 0;
         let remaining_minutes = if sps.BatteryLifeTime != u32::MAX && sps.BatteryLifeTime > 0 {
             Some(sps.BatteryLifeTime / 60)
         } else {
@@ -60,6 +62,7 @@ pub fn get_battery_status() -> BatteryStatus {
             has_battery,
             percent: if has_battery { sps.BatteryLifePercent } else { 100 },
             charging,
+            battery_saver,
             remaining_minutes,
         }
     }

@@ -58,3 +58,48 @@ pub fn translate_free(target_lang: &str, source_text: &str, is_id: bool) -> Resu
     }
     Ok(clean)
 }
+
+/// `#16` Batch-translates synced lyric lines once per track with an LRU JSON cache (max 50 tracks).
+pub fn translate_lyrics_cached(
+    track_key: &str,
+    target_lang: &str,
+    lines: &[String],
+    is_id: bool,
+) -> Result<Vec<String>, String> {
+    if track_key.is_empty() || lines.is_empty() {
+        return Ok(Vec::new());
+    }
+    let tl = lang_iso_code(target_lang);
+    let cache_key = format!("{tl}|{track_key}");
+    let cache_path = crate::config::data_dir().join("cache_lyrics_tr.json");
+    let mut entries: Vec<(String, Vec<String>)> = std::fs::read_to_string(&cache_path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default();
+
+    if let Some(pos) = entries.iter().position(|(k, _)| k == &cache_key) {
+        let hit = entries.remove(pos);
+        let out = hit.1.clone();
+        entries.push(hit);
+        if let Ok(json) = serde_json::to_string(&entries) {
+            let _ = std::fs::write(&cache_path, json);
+        }
+        return Ok(out);
+    }
+
+    // Cap batch size so one single HTTP request translates the whole song cleanly.
+    let take_n = lines.len().min(60);
+    let joined: String = lines[..take_n].join("\n");
+    let translated = translate_free(target_lang, &joined, is_id)?;
+    let out: Vec<String> = translated.lines().map(|l| l.trim().to_string()).collect();
+
+    entries.push((cache_key, out.clone()));
+    if entries.len() > 50 {
+        let drop_n = entries.len() - 50;
+        entries.drain(0..drop_n);
+    }
+    if let Ok(json) = serde_json::to_string(&entries) {
+        let _ = std::fs::write(&cache_path, json);
+    }
+    Ok(out)
+}

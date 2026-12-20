@@ -280,3 +280,83 @@ pub fn extract_wallpaper_accent() -> Option<D2D1_COLOR_F> {
     let (w, h, px) = decode_image_to_pbgra(&bytes)?;
     extract_vibrant_accent(w, h, &px)
 }
+
+/// `#7` Captures the live screen region directly behind the Notch (`WDA_EXCLUDEFROMCAPTURE` hides Xure itself).
+/// Downscales 2× for ultra-fast refraction blur; returns `None` on capture failure or all-black DRM content.
+pub fn capture_screen_region_pbgra(x: i32, y: i32, w: i32, h: i32) -> Option<(u32, u32, Vec<u8>)> {
+    use windows::Win32::Graphics::Gdi::{
+        BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
+        GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+        SRCCOPY,
+    };
+    if w < 16 || h < 16 {
+        return None;
+    }
+    unsafe {
+        let screen_dc = GetDC(None);
+        if screen_dc.0.is_null() {
+            return None;
+        }
+        let mem_dc = CreateCompatibleDC(screen_dc);
+        let bmp = CreateCompatibleBitmap(screen_dc, w, h);
+        if mem_dc.0.is_null() || bmp.0.is_null() {
+            if !bmp.0.is_null() { let _ = DeleteObject(bmp); }
+            if !mem_dc.0.is_null() { let _ = DeleteDC(mem_dc); }
+            ReleaseDC(None, screen_dc);
+            return None;
+        }
+        let old = SelectObject(mem_dc, bmp);
+        let blt_ok = BitBlt(mem_dc, 0, 0, w, h, screen_dc, x, y, SRCCOPY).is_ok();
+        let mut buf = vec![0u8; (w as usize) * (h as usize) * 4];
+        let mut bmi = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h, // top-down
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let rows = if blt_ok {
+            GetDIBits(
+                mem_dc,
+                bmp,
+                0,
+                h as u32,
+                Some(buf.as_mut_ptr() as *mut _),
+                &mut bmi,
+                DIB_RGB_COLORS,
+            )
+        } else {
+            0
+        };
+        SelectObject(mem_dc, old);
+        let _ = DeleteObject(bmp);
+        let _ = DeleteDC(mem_dc);
+        ReleaseDC(None, screen_dc);
+
+        if rows <= 0 {
+            return None;
+        }
+        // Detect protected DRM / capture-blackout frame by sampling luminance.
+        let mut non_black = 0u32;
+        let stride = ((w * h) as usize / 64).max(1);
+        for i in (0..(w * h) as usize).step_by(stride) {
+            let off = i * 4;
+            if buf[off] > 4 || buf[off + 1] > 4 || buf[off + 2] > 4 {
+                non_black += 1;
+            }
+            buf[off + 3] = 255;
+        }
+        if non_black == 0 {
+            return None;
+        }
+        for px in buf.chunks_exact_mut(4) {
+            px[3] = 255;
+        }
+        Some((w as u32, h as u32, buf))
+    }
+}

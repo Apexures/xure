@@ -219,7 +219,9 @@ impl Strings {
     // Dedicated Settings Window (4 focused sections — zero Dock, zero paid AI!)
     pub fn settings_window_title(&self) -> &'static str { if self.id { "Pengaturan Xure" } else { "Xure Settings" } }
     pub fn sec_appearance(&self) -> &'static str { if self.id { "Tampilan" } else { "Appearance" } }
+    #[allow(dead_code)]
     pub fn sec_behavior(&self) -> &'static str { if self.id { "Perilaku" } else { "Behavior" } }
+    #[allow(dead_code)]
     pub fn sec_location(&self) -> &'static str { if self.id { "Lokasi & Ibadah" } else { "Location & Prayer" } }
     pub fn sec_shortcuts(&self) -> &'static str { if self.id { "Pintasan" } else { "Shortcuts" } }
 
@@ -441,5 +443,24 @@ impl Strings {
     pub fn overlay_snip_hint(&self) -> &'static str {
         if self.id { "Xure Tangkapan Layar — Seret area layar (Esc untuk batal)" }
         else { "Xure Screen Snip — Drag area to capture PNG (Esc to cancel)" }
+    }
+
+    // Settings v2 (8 sections)
+    pub fn sec_motion(&self) -> &'static str { if self.id { "Animasi & Efek" } else { "Motion & FX" } }
+    pub fn sec_media(&self) -> &'static str { if self.id { "Musik & Audio" } else { "Media & Audio" } }
+    pub fn sec_mascot(&self) -> &'static str { if self.id { "Maskot Bot" } else { "Mascot Bot" } }
+    pub fn sec_live(&self) -> &'static str { if self.id { "Live & Sistem" } else { "Live & OS" } }
+    pub fn sec_tools(&self) -> &'static str { if self.id { "Alat & Layout" } else { "Tools & Layout" } }
+    pub fn sec_profiles(&self) -> &'static str { if self.id { "Profil & Lokasi" } else { "Profiles & City" } }
+    pub fn settings_search_ph(&self) -> &'static str {
+        if self.id { "Cari pengaturan (mis. kaset, ripple, privasi)..." }
+        else { "Search settings (e.g. cassette, ripple, privacy)..." }
+    }
+    pub fn reset_section_btn(&self) -> &'static str { if self.id { "Reset Bagian" } else { "Reset Section" } }
+    pub fn reset_all_btn(&self) -> &'static str { if self.id { "Reset Semua" } else { "Reset All" } }
+    pub fn export_cfg_btn(&self) -> &'static str { if self.id { "Ekspor JSON" } else { "Export JSON" } }
+    pub fn import_cfg_btn(&self) -> &'static str { if self.id { "Impor JSON" } else { "Import JSON" } }
+    pub fn privacy_masked_label(&self) -> &'static str {
+        if self.id { "Mode Privasi Aktif (Ctrl+Alt+H)" } else { "Privacy Mode Active (Ctrl+Alt+H)" }
     }
 }

@@ -13,6 +13,9 @@ pub enum NotchStyle {
     FloatingIsland,
     CyberHud,
     MinimalEdge,
+    StealthHairline,
+    DotMatrix,
+    CassetteFrame,
 }
 
 impl Default for NotchStyle {
@@ -22,11 +25,14 @@ impl Default for NotchStyle {
 }
 
 impl NotchStyle {
-    pub const ALL: [NotchStyle; 4] = [
+    pub const ALL: [NotchStyle; 7] = [
         NotchStyle::Notch,
         NotchStyle::FloatingIsland,
         NotchStyle::CyberHud,
         NotchStyle::MinimalEdge,
+        NotchStyle::StealthHairline,
+        NotchStyle::DotMatrix,
+        NotchStyle::CassetteFrame,
     ];
 
     pub fn label(self, s: Strings) -> &'static str {
@@ -35,6 +41,9 @@ impl NotchStyle {
             Self::FloatingIsland => s.style_island(),
             Self::CyberHud => s.style_cyber(),
             Self::MinimalEdge => s.style_edge(),
+            Self::StealthHairline => if s.id { "Garis Tipis" } else { "Stealth Line" },
+            Self::DotMatrix => "Dot Matrix",
+            Self::CassetteFrame => if s.id { "Bingkai Kaset" } else { "Cassette" },
         }
     }
 
@@ -43,8 +52,8 @@ impl NotchStyle {
             return 0.0;
         }
         match self {
-            Self::FloatingIsland => 7.0,
-            Self::Notch | Self::CyberHud | Self::MinimalEdge => 0.0,
+            Self::FloatingIsland | Self::CassetteFrame => 7.0,
+            Self::Notch | Self::CyberHud | Self::MinimalEdge | Self::StealthHairline | Self::DotMatrix => 0.0,
         }
     }
 }
@@ -59,6 +68,9 @@ pub enum ThemeMode {
     CatppuccinMocha,
     WarmTitanium,
     CyberNeon,
+    CrtPhosphor,
+    MattePaper,
+    NothingMono,
 }
 
 impl Default for ThemeMode {
@@ -98,7 +110,7 @@ pub fn is_windows_light_theme() -> bool {
 }
 
 impl ThemeMode {
-    pub const ALL: [ThemeMode; 8] = [
+    pub const ALL: [ThemeMode; 11] = [
         ThemeMode::AutoSystem,
         ThemeMode::FrostedGlass,
         ThemeMode::OledBlack,
@@ -107,6 +119,9 @@ impl ThemeMode {
         ThemeMode::CatppuccinMocha,
         ThemeMode::WarmTitanium,
         ThemeMode::CyberNeon,
+        ThemeMode::CrtPhosphor,
+        ThemeMode::MattePaper,
+        ThemeMode::NothingMono,
     ];
 
     pub fn resolved(self) -> Self {
@@ -132,16 +147,488 @@ impl ThemeMode {
             Self::CatppuccinMocha => "Mocha",
             Self::WarmTitanium => "Titanium",
             Self::CyberNeon => "Cyber Neon",
+            Self::CrtPhosphor => "CRT Green",
+            Self::MattePaper => "Matte Paper",
+            Self::NothingMono => "Nothing",
         }
     }
 
     pub fn uses_wallpaper_blur(self) -> bool {
-        !matches!(self.resolved(), Self::OledBlack)
+        !matches!(self.resolved(), Self::OledBlack | Self::CrtPhosphor | Self::MattePaper | Self::NothingMono)
     }
 
     pub fn next(self) -> Self {
         let idx = Self::ALL.iter().position(|&m| m == self).unwrap_or(0);
         Self::ALL[(idx + 1) % Self::ALL.len()]
+    }
+}
+
+/// `#7` Glass backdrop rendering source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BackdropMode {
+    WallpaperBlur,
+    LiveRefraction,
+    Solid,
+}
+
+impl Default for BackdropMode {
+    fn default() -> Self {
+        Self::WallpaperBlur
+    }
+}
+
+impl BackdropMode {
+    pub const ALL: [BackdropMode; 3] = [
+        BackdropMode::WallpaperBlur,
+        BackdropMode::LiveRefraction,
+        BackdropMode::Solid,
+    ];
+
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::WallpaperBlur, true) => "Wallpaper",
+            (Self::WallpaperBlur, false) => "Wallpaper",
+            (Self::LiveRefraction, true) => "Refraksi Live",
+            (Self::LiveRefraction, false) => "Live Lens",
+            (Self::Solid, _) => "Solid",
+        }
+    }
+}
+
+/// `#10` Computes subtle circadian ambient tint color from local minutes since midnight.
+pub fn circadian_tint_color(mins_since_midnight: i32, strength: f32) -> D2D1_COLOR_F {
+    let s = strength.clamp(0.0, 1.0) * 0.24;
+    match mins_since_midnight.rem_euclid(1440) {
+        300..=510 => rgba(255, 186, 128, s),   // Dawn peach
+        511..=990 => rgba(168, 218, 255, s * 0.55), // Crisp daylight
+        991..=1140 => rgba(255, 134, 96, s),   // Sunset coral
+        _ => rgba(64, 86, 198, s * 1.05),      // Midnight indigo
+    }
+}
+
+/// Performance impact badge shown beside controls in Settings.
+#[allow(dead_code)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EffectTier {
+    Zero,
+    Low,
+    Med,
+    High,
+}
+
+impl EffectTier {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Zero => "ZERO",
+            Self::Low => "LOW",
+            Self::Med => "MED",
+            Self::High => "HIGH",
+        }
+    }
+
+    pub fn color(self) -> D2D1_COLOR_F {
+        match self {
+            Self::Zero => rgba(130, 148, 174, 0.90),
+            Self::Low => rgba(52, 209, 132, 0.96),
+            Self::Med => rgba(255, 188, 52, 0.98),
+            Self::High => rgba(255, 96, 118, 0.98),
+        }
+    }
+}
+
+/// Media player album artwork skin (`#13`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlayerSkin {
+    Cover,
+    Vinyl,
+    Cassette,
+    HoloCd,
+}
+
+impl Default for PlayerSkin {
+    fn default() -> Self {
+        Self::Vinyl
+    }
+}
+
+impl PlayerSkin {
+    pub const ALL: [PlayerSkin; 4] = [
+        PlayerSkin::Cover,
+        PlayerSkin::Vinyl,
+        PlayerSkin::Cassette,
+        PlayerSkin::HoloCd,
+    ];
+
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::Cover, _) => "Cover",
+            (Self::Vinyl, _) => "Vinyl",
+            (Self::Cassette, true) => "Kaset",
+            (Self::Cassette, false) => "Cassette",
+            (Self::HoloCd, _) => "Holo CD",
+        }
+    }
+
+    pub fn next(self) -> Self {
+        let i = Self::ALL.iter().position(|&v| v == self).unwrap_or(0);
+        Self::ALL[(i + 1) % Self::ALL.len()]
+    }
+}
+
+/// Audio visualizer mode (`#14`), configurable separately for collapsed & expanded views.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VisualizerMode {
+    Off,
+    Bars,
+    SoundJelly,
+    RadialHalo,
+    MirroredWave,
+    AnalogVu,
+}
+
+impl Default for VisualizerMode {
+    fn default() -> Self {
+        Self::Bars
+    }
+}
+
+impl VisualizerMode {
+    pub const ALL: [VisualizerMode; 6] = [
+        VisualizerMode::Off,
+        VisualizerMode::Bars,
+        VisualizerMode::SoundJelly,
+        VisualizerMode::RadialHalo,
+        VisualizerMode::MirroredWave,
+        VisualizerMode::AnalogVu,
+    ];
+
+    pub const COLLAPSED_ALL: [VisualizerMode; 4] = [
+        VisualizerMode::Off,
+        VisualizerMode::Bars,
+        VisualizerMode::SoundJelly,
+        VisualizerMode::MirroredWave,
+    ];
+
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::Off, true) => "Mati",
+            (Self::Off, false) => "Off",
+            (Self::Bars, _) => "Bars",
+            (Self::SoundJelly, _) => "Jelly",
+            (Self::RadialHalo, _) => "Halo",
+            (Self::MirroredWave, true) => "Gelombang",
+            (Self::MirroredWave, false) => "Wave",
+            (Self::AnalogVu, _) => "VU",
+        }
+    }
+}
+
+/// Timeline progress bar mode (`#15`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ScrubberMode {
+    Line,
+    Waveform,
+}
+
+impl Default for ScrubberMode {
+    fn default() -> Self {
+        Self::Waveform
+    }
+}
+
+impl ScrubberMode {
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::Line, true) => "Garis",
+            (Self::Line, false) => "Line",
+            (Self::Waveform, _) => "Waveform",
+        }
+    }
+}
+
+/// Particle burst density (`#5`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ParticleDensity {
+    Low,
+    Medium,
+    High,
+}
+
+impl Default for ParticleDensity {
+    fn default() -> Self {
+        Self::Medium
+    }
+}
+
+impl ParticleDensity {
+    pub const ALL: [ParticleDensity; 3] = [
+        ParticleDensity::Low,
+        ParticleDensity::Medium,
+        ParticleDensity::High,
+    ];
+
+    pub fn count(self) -> usize {
+        match self {
+            Self::Low => 10,
+            Self::Medium => 20,
+            Self::High => 34,
+        }
+    }
+
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::Low, true) => "Ringan",
+            (Self::Low, false) => "Low",
+            (Self::Medium, true) => "Sedang",
+            (Self::Medium, false) => "Med",
+            (Self::High, true) => "Ramai",
+            (Self::High, false) => "High",
+        }
+    }
+}
+
+/// Customizable widget slot on the idle collapsed notch (`#33`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CollapsedSlot {
+    Empty,
+    Mascot,
+    Clock,
+    Weather,
+    Battery,
+    CpuRam,
+    Prayer,
+}
+
+impl Default for CollapsedSlot {
+    fn default() -> Self {
+        Self::Clock
+    }
+}
+
+impl CollapsedSlot {
+    pub const ALL: [CollapsedSlot; 7] = [
+        CollapsedSlot::Empty,
+        CollapsedSlot::Mascot,
+        CollapsedSlot::Clock,
+        CollapsedSlot::Weather,
+        CollapsedSlot::Battery,
+        CollapsedSlot::CpuRam,
+        CollapsedSlot::Prayer,
+    ];
+
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::Empty, true) => "Kosong",
+            (Self::Empty, false) => "Empty",
+            (Self::Mascot, _) => "Bot",
+            (Self::Clock, true) => "Jam",
+            (Self::Clock, false) => "Clock",
+            (Self::Weather, true) => "Cuaca",
+            (Self::Weather, false) => "Weather",
+            (Self::Battery, true) => "Baterai",
+            (Self::Battery, false) => "Battery",
+            (Self::CpuRam, _) => "CPU",
+            (Self::Prayer, true) => "Sholat",
+            (Self::Prayer, false) => "Prayer",
+        }
+    }
+}
+
+/// `#18` Bongo Cat typing animation style (zero keylogging — pulse count only!).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BongoStyle {
+    Paws,
+    Drums,
+    Sparks,
+}
+
+impl Default for BongoStyle {
+    fn default() -> Self {
+        Self::Paws
+    }
+}
+
+impl BongoStyle {
+    pub const ALL: [BongoStyle; 3] = [BongoStyle::Paws, BongoStyle::Drums, BongoStyle::Sparks];
+
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::Paws, true) => "Cakar",
+            (Self::Paws, false) => "Paws",
+            (Self::Drums, _) => "Drums",
+            (Self::Sparks, true) => "Kilat",
+            (Self::Sparks, false) => "Sparks",
+        }
+    }
+}
+
+/// `#19` Tamagotchi evolution cosmetic hat/accessory override.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MascotHat {
+    Auto,
+    None,
+    CoderGlasses,
+    GamingHeadset,
+    Wizard,
+    Nightcap,
+    Raincoat,
+}
+
+impl Default for MascotHat {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+impl MascotHat {
+    pub const ALL: [MascotHat; 7] = [
+        MascotHat::Auto,
+        MascotHat::None,
+        MascotHat::CoderGlasses,
+        MascotHat::GamingHeadset,
+        MascotHat::Wizard,
+        MascotHat::Nightcap,
+        MascotHat::Raincoat,
+    ];
+
+    pub fn unlock_level(self) -> u32 {
+        match self {
+            Self::Auto | Self::None | Self::CoderGlasses | Self::Raincoat => 1,
+            Self::GamingHeadset => 2,
+            Self::Wizard => 3,
+            Self::Nightcap => 4,
+        }
+    }
+
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::Auto, _) => "Auto",
+            (Self::None, true) => "Tidak",
+            (Self::None, false) => "None",
+            (Self::CoderGlasses, _) => "Coder",
+            (Self::GamingHeadset, _) => "Headset",
+            (Self::Wizard, _) => "Wizard",
+            (Self::Nightcap, true) => "Tidur",
+            (Self::Nightcap, false) => "Night",
+            (Self::Raincoat, true) => "Hujan",
+            (Self::Raincoat, false) => "Rain",
+        }
+    }
+}
+
+/// `#29` Offline mechanical keyboard switch sound profile (zero WAV assets).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MechProfile {
+    Thocky,
+    Creamy,
+    Typewriter,
+    Soft,
+}
+
+impl Default for MechProfile {
+    fn default() -> Self {
+        Self::Thocky
+    }
+}
+
+impl MechProfile {
+    pub const ALL: [MechProfile; 4] = [
+        MechProfile::Thocky,
+        MechProfile::Creamy,
+        MechProfile::Typewriter,
+        MechProfile::Soft,
+    ];
+
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::Thocky, _) => "Thocky",
+            (Self::Creamy, _) => "Creamy",
+            (Self::Typewriter, _) => "Typewriter",
+            (Self::Soft, true) => "Lembut",
+            (Self::Soft, false) => "Soft",
+        }
+    }
+}
+
+/// `#31` Keystroke Presenter OSD filter mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OsdMode {
+    ShortcutsOnly,
+    AllKeys,
+}
+
+impl Default for OsdMode {
+    fn default() -> Self {
+        Self::ShortcutsOnly
+    }
+}
+
+impl OsdMode {
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::ShortcutsOnly, true) => "Shortcut",
+            (Self::ShortcutsOnly, false) => "Shortcuts",
+            (Self::AllKeys, true) => "Semua",
+            (Self::AllKeys, false) => "All Keys",
+        }
+    }
+}
+
+/// `#31` Keystroke Presenter OSD screen position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OsdPosition {
+    UnderNotch,
+    Bottom,
+}
+
+impl Default for OsdPosition {
+    fn default() -> Self {
+        Self::UnderNotch
+    }
+}
+
+impl OsdPosition {
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::UnderNotch, true) => "Bawah Notch",
+            (Self::UnderNotch, false) => "Under Notch",
+            (Self::Bottom, true) => "Bawah Layar",
+            (Self::Bottom, false) => "Bottom",
+        }
+    }
+}
+
+/// `#32` Color Loupe palette harmony mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HarmonyMode {
+    Off,
+    Complementary,
+    Analogous,
+    Triadic,
+}
+
+impl Default for HarmonyMode {
+    fn default() -> Self {
+        Self::Complementary
+    }
+}
+
+impl HarmonyMode {
+    pub const ALL: [HarmonyMode; 4] = [
+        HarmonyMode::Off,
+        HarmonyMode::Complementary,
+        HarmonyMode::Analogous,
+        HarmonyMode::Triadic,
+    ];
+
+    pub fn label(self, id: bool) -> &'static str {
+        match (self, id) {
+            (Self::Off, true) => "Mati",
+            (Self::Off, false) => "Off",
+            (Self::Complementary, _) => "Comp",
+            (Self::Analogous, _) => "Analog",
+            (Self::Triadic, _) => "Triad",
+        }
     }
 }
 
@@ -306,12 +793,15 @@ impl Palette {
         wallpaper_accent: Option<D2D1_COLOR_F>,
     ) -> Self {
         let mode = mode.resolved();
-        let is_light = matches!(mode, ThemeMode::LightGlass);
+        let is_light = matches!(mode, ThemeMode::LightGlass | ThemeMode::MattePaper);
         let ac = match (mode, accent_choice) {
             (ThemeMode::CyberNeon, AccentColor::Auto) => rgba(0, 240, 255, 1.0),
             (ThemeMode::CatppuccinMocha, AccentColor::Auto) => rgba(203, 166, 247, 1.0),
             (ThemeMode::MidnightNord, AccentColor::Auto) => rgba(136, 192, 208, 1.0),
             (ThemeMode::WarmTitanium, AccentColor::Auto) => rgba(235, 178, 108, 1.0),
+            (ThemeMode::CrtPhosphor, AccentColor::Auto) => rgba(74, 255, 128, 1.0),
+            (ThemeMode::MattePaper, AccentColor::Auto) => rgba(217, 119, 6, 1.0),
+            (ThemeMode::NothingMono, AccentColor::Auto) => rgba(255, 59, 48, 1.0),
             _ => accent_choice.color(is_light, wallpaper_accent),
         };
         let ac_soft = D2D1_COLOR_F { a: if is_light { 0.15 } else { 0.22 }, ..ac };
@@ -499,6 +989,84 @@ impl Palette {
                 prayer: rgba(124, 58, 237, 1.0),
                 switch_on: rgba(52, 199, 89, 1.0),
                 switch_off: rgba(15, 23, 42, 0.18),
+            },
+            ThemeMode::CrtPhosphor => Self {
+                is_light: false,
+                bg_top: rgba(6, 18, 10, 0.96),
+                bg_bottom: rgba(2, 10, 5, 0.985),
+                glass_tint_top: rgba(6, 20, 10, 0.92),
+                glass_tint_bottom: rgba(2, 10, 5, 0.96),
+                surface: rgba(74, 255, 128, 0.08),
+                surface_hover: rgba(74, 255, 128, 0.16),
+                surface_active: rgba(74, 255, 128, 0.24),
+                input_bg: rgba(0, 14, 4, 0.72),
+                border: rgba(74, 255, 128, 0.34),
+                rim_top: rgba(112, 255, 160, 0.62),
+                shadow: rgba(0, 0, 0, 0.56),
+                text_primary: rgba(196, 255, 212, 1.0),
+                text_secondary: rgba(132, 236, 162, 0.92),
+                text_muted: rgba(78, 178, 108, 0.84),
+                accent: ac,
+                accent_soft: ac_soft,
+                success: rgba(74, 255, 128, 1.0),
+                warning: rgba(255, 214, 64, 1.0),
+                danger: rgba(255, 84, 96, 1.0),
+                water: rgba(74, 255, 206, 1.0),
+                prayer: rgba(156, 255, 132, 1.0),
+                switch_on: rgba(74, 255, 128, 1.0),
+                switch_off: rgba(74, 255, 128, 0.20),
+            },
+            ThemeMode::MattePaper => Self {
+                is_light: true,
+                bg_top: rgba(246, 241, 232, 0.98),
+                bg_bottom: rgba(235, 228, 216, 0.99),
+                glass_tint_top: rgba(246, 241, 232, 0.95),
+                glass_tint_bottom: rgba(235, 228, 216, 0.97),
+                surface: rgba(48, 38, 28, 0.06),
+                surface_hover: rgba(48, 38, 28, 0.11),
+                surface_active: ac_active,
+                input_bg: rgba(255, 252, 246, 0.92),
+                border: rgba(48, 38, 28, 0.16),
+                rim_top: rgba(255, 252, 246, 0.80),
+                shadow: rgba(48, 38, 28, 0.18),
+                text_primary: rgba(32, 26, 20, 0.98),
+                text_secondary: rgba(82, 70, 56, 0.92),
+                text_muted: rgba(126, 112, 96, 0.88),
+                accent: ac,
+                accent_soft: ac_soft,
+                success: rgba(21, 128, 61, 1.0),
+                warning: rgba(180, 83, 9, 1.0),
+                danger: rgba(185, 28, 28, 1.0),
+                water: rgba(3, 105, 161, 1.0),
+                prayer: rgba(109, 40, 217, 1.0),
+                switch_on: rgba(21, 128, 61, 1.0),
+                switch_off: rgba(48, 38, 28, 0.22),
+            },
+            ThemeMode::NothingMono => Self {
+                is_light: false,
+                bg_top: rgba(14, 14, 16, 0.98),
+                bg_bottom: rgba(6, 6, 8, 0.995),
+                glass_tint_top: rgba(14, 14, 16, 0.96),
+                glass_tint_bottom: rgba(6, 6, 8, 0.99),
+                surface: rgba(255, 255, 255, 0.06),
+                surface_hover: rgba(255, 255, 255, 0.12),
+                surface_active: rgba(255, 59, 48, 0.22),
+                input_bg: rgba(255, 255, 255, 0.05),
+                border: rgba(255, 255, 255, 0.22),
+                rim_top: rgba(255, 255, 255, 0.40),
+                shadow: rgba(0, 0, 0, 0.62),
+                text_primary: rgba(255, 255, 255, 1.0),
+                text_secondary: rgba(208, 208, 212, 0.90),
+                text_muted: rgba(142, 142, 148, 0.84),
+                accent: ac,
+                accent_soft: ac_soft,
+                success: rgba(240, 240, 244, 0.95),
+                warning: rgba(255, 180, 40, 1.0),
+                danger: rgba(255, 59, 48, 1.0),
+                water: rgba(220, 224, 232, 0.95),
+                prayer: rgba(255, 92, 82, 1.0),
+                switch_on: rgba(255, 59, 48, 1.0),
+                switch_off: rgba(255, 255, 255, 0.20),
             },
         }
     }

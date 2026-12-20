@@ -27,7 +27,7 @@
 
 Built with pure **Rust + Win32 + Direct3D 11 + Direct2D + DirectWrite + DirectComposition + WinRT + WASAPI + Media Foundation** — **zero Electron, zero WebView2, zero external DLLs, zero API keys, zero accounts, and zero telemetry**.
 
-- **~1 MB single portable `.exe`** — runs directly without an installer or Administrator privileges.
+- **~1.25 MB single portable `.exe`** — runs directly without an installer or Administrator privileges.
 - **0% idle CPU & ~2–5 MB idle RAM** — sleeps on `GetMessageW` when idle, locks to native hardware VSync (`60–165Hz`) only while animating, and trims working-set memory automatically.
 - **100% Free & Bilingual** — full **Bahasa Indonesia** and **English** UI with zero paid services.
 
@@ -68,26 +68,25 @@ Built with pure **Rust + Win32 + Direct3D 11 + Direct2D + DirectWrite + DirectCo
 
 ## ✨ Features
 
-### Liquid Glass v2, Silhouettes & Living Mascot
-- **4 Silhouettes**: *Classic Notch*, *Floating Island*, *Cyber HUD*, and *Minimal Edge* — plus **Split Dual-Pill Island** when music & timers run simultaneously.
-- **8 Themes**: *Auto Windows*, *Liquid Glass* (live desktop wallpaper Gaussian blur + frosted grain + chromatic Fresnel rim), *Obsidian OLED*, *Crystal Light*, *Midnight Nord*, *Catppuccin Mocha*, *Warm Titanium*, and *Cyber Neon*.
-- **Fused Living Notch Mascot**: Expressive cursor-tracking eyes and breathing biogel aura fused directly into the notch glass, reacting to WASAPI bass kicks, petting blushes, startled mouse shakes, Pomodoro focus mode, charging, and idle sleep. Customize aura colors and eye shapes (**Pill**, **Round**, **Visor**).
-- **Tab-Friendly Ergonomics (Never Blocks Browser Tabs)**:
-  - Configurable **Size** (`Small 28px` / `Medium 36px` / `Large 44px`), **Position** (`Left` / `Center` / `Right`), and **Auto-Hide Slim 5px Top Strip**.
-  - **Smart 180ms Hover Delay** + **Ghost Click-Through**: Hold `Alt` or **Right-Click** the collapsed Notch for instant OS-level click-through (`SetWindowRgn`) straight to browser tabs underneath.
+### Liquid Glass v2, Shaders, Silhouettes & Living Mascot
+- **7 Silhouettes**: *Classic Notch*, *Floating Island*, *Cyber HUD*, *Minimal Edge*, *Stealth Hairline*, *Dot Matrix*, and *Cassette Frame* — plus **Split Dual-Pill Island** with true **Direct2D GPU Gooey Metaball** bridge (`GaussianBlur` + `ColorMatrix` alpha threshold).
+- **11 Themes**: *Auto Windows*, *Liquid Glass* (wallpaper blur or opt-in **Live Refraction Lensing** with DRM fallback), *Obsidian OLED*, *Crystal Light*, *Midnight Nord*, *Catppuccin Mocha*, *Warm Titanium*, *Cyber Neon*, *CRT Green* (with scanlines), *Matte Paper*, and *Nothing Mono*.
+- **Full Motion & FX Suite (100% Tunable in Settings)**: Spring presets (*Calm/Balanced/Snappy/Bouncy*), Velocity **Squash & Stretch**, cursor-tracking **Specular Sheen & Micro-Parallax**, click/bass **Shockwave Ripples**, milestone **Particle Bursts**, **Dock-Style Tab Magnification**, **Audio-Reactive Living Border**, **Circadian Tint & Weather Particles**, **Top-Edge Mini Ambilight**, and **Magnetic Drag-to-Reposition**.
+- **Living Notch Mascot & Companion**: Expressive cursor-tracking eyes fused into the notch glass, **Bongo Cat keystroke rhythm** (count-only, zero keylogging), **Tamagotchi XP & unlockable hats**, **Drag-to-Feed hungry mouth**, **Peek-a-Boo**, and **Context-Aware App Mood** (coding / call / late night).
+- **Tab-Friendly Ergonomics & Settings Everything (`780×650`, 8 Sections)**:
+  - Searchable 8-section Settings (`Ctrl+F`) with Drag Sliders, **6 built-in profiles** (`balanced`, `cinematic`, `minimal`, `performance`, `gaming`, `stream`), 2 custom slots, Export/Import/Reset JSON, **Performance Guard** (Battery Saver & Fullscreen auto-throttle), custom visible tabs, and idle right-slot picker.
+  - Configurable **Size** (`Small 28px` / `Medium 36px` / `Large 44px`), **Position** (`Left` / `Center` / `Right`), **Auto-Hide Slim 5px Top Strip**, **Smart 180ms Hover Delay**, and **Ghost Click-Through** (`Alt` / Right-Click).
 
-### Synced Karaoke Lyrics & Audio
-- **Dual-Engine Timed Lyrics (Zero API Keys)**: Fetches official millisecond-timed lyrics (`startTimeMilliseconds` + `endTimeMilliseconds`) from **YouTube Music** with automatic **LRCLIB** fallback and strict artist/duration verification.
-- **Word-by-Word Karaoke & Floating Desktop Lyrics**: Smooth per-character illumination inside the Notch, optional live karaoke marquee on the collapsed pill, click-to-seek on any lyric line, and a draggable **Floating Desktop Karaoke** overlay.
-- **1-Click MV Sync & Per-Track Memory**: Automatically detects Music Video vs Studio Audio intro differences (`MV -Xs`), plus `[-]` / `0.0s` / `[+]` buttons and scroll-wheel offset tuning remembered per song.
-- **Vinyl Disc & Live 12-Band WASAPI Spectrum**: WinRT SMTC playback/seek controls, spinning vinyl art, lazy real-time WASAPI loopback visualizer (0% idle CPU when paused), and track-change peek capsule.
+### Synced Karaoke Lyrics, Skins & Audio
+- **Dual-Engine Timed Lyrics (Zero API Keys)**: Fetches official millisecond-timed lyrics from **YouTube Music** with automatic **LRCLIB** fallback, **Kinetic Word-Pop**, depth fade, optional cached **Dual-Language sub-line**, global offset slider, click-to-seek, MV intro sync (`MV -Xs`), and draggable **Floating Desktop Karaoke**.
+- **4 Player Skins & 5 Visualizers**: Switch between *Cover*, *Vinyl*, ***Cassette Deck*** (reels shift with track progress + bass shake), and ***Holo CD*** (rainbow sheen), plus independent collapsed/expanded visualizers (*Off, Bars, Sound Jelly, Radial Halo, Mirrored Wave, Analog VU*) and a **Waveform Progress Scrubber** with hover timestamps.
 
-### Productivity, Utilities & Control Center
-- **Widgets & Live Activities**: 6-hour Bezier weather curve (MET Norway), offline Prayer Times (Kemenag / MWL / ISNA / Umm al-Qura / Egypt + chime), CPU/RAM/Network speedometer + 24-sample sparkline, Battery & Power alerts, Bluetooth/TWS battery popup, Caps/Num Lock HUD, 1-click Quick Timers (`3m` / `5m` / `15m` / `20m`), World Clock, Moon Phase, and Event Countdown.
-- **Focus & Offline Ambient Synth**: Todo list, hydration tracker, month calendar, Pomodoro timer, and a zero-asset procedural Win32 `waveOut` sound generator (**Rain**, **Brown Noise**, **Ocean**).
-- **File Shelf, Clipboard & Instant QR**: Two-way OLE drag-and-drop File Shelf (`DoDragDrop`), background async **1-Click Batch ZIP** & **WIC Image Converter** (`JPG`/`PNG`), Rich Clipboard History (with image thumbnails, color swatches & pin), Quick Note scratchpad, and offline **QR Code** generator.
-- **Quick Tab (`Cepat` / `Quick`)**: Mini Spotlight app launcher, `>` quick commands, offline scientific calculator (with thousand-separator support like `1,000 * 2`), free instant **Translate**, and live **Currency Converter**.
-- **Control Center Pro**: 1-click **Audio Output Switcher**, **Per-App Volume Mixer**, **Power Plan Switcher**, night **Extra Screen Dimmer**, Wi-Fi/Bluetooth toggles, Keep-Awake, **Media Foundation Webcam Mirror**, **Smart Offline OCR** (`WinRT OcrEngine`), **Screen Snip** with **Pin to Screen (`P`)**, and **11×11 Color Picker Loupe** (`Tab` cycles `HEX` / `RGB` / `HSL` / `OKLCH` / `Tailwind`).
+### Productivity, Live Activities & Control Center
+- **Widgets & Live Activities**: 6-hour Bezier weather curve (MET Norway), offline Prayer Times + chime, CPU/RAM/Net sparkline, Battery/BT alerts, **USB/Hardware Plug-in HUD** (`WM_DEVICECHANGE`), **Local AI Coding Agent Status** (`agent-status.json` approval flow), **Notch Teleprompter** (auto-prompt on cam), **20-20-20 Eye-Break & Breathing Guide**, **Download Progress Watcher**, **Notification Mirror** (fallback-safe on portable EXE), Quick Timers, World Clock, Moon Phase, and Event Countdown.
+- **Focus & 8-Channel Ambient Mixer**: Todo list, hydration tracker, month calendar, Pomodoro timer, and zero-asset procedural `waveOut` mixer (**Rain, Brown, Pink, Ocean, Fireplace, Wind, Crickets, Vinyl**).
+- **File Shelf, Clipboard, Sound & Dev Tools**: Two-way OLE drag-and-drop File Shelf, async **ZIP**, **JPG/PNG Converter**, **1-Click SHA-256 checksum (`#`)**, optional **Shake-Cursor-to-Summon**, Rich Clipboard History, Quick Note, offline **QR Code**, offline **Mechanical Keyboard Synth** (*Thocky/Creamy/Typewriter/Soft*), opt-in **Keystroke Presenter OSD**, and inner-screen **Window Switcher (`>win`)**.
+- **Quick Tab (`Cepat` / `Quick`)**: Mini Spotlight app launcher, `>` commands, offline scientific calculator, free instant **Translate**, and live **Currency Converter**.
+- **Control Center Pro**: 1-click **Audio Output Switcher**, **Per-App Volume Mixer**, **Power Plan Switcher**, night **Extra Screen Dimmer**, Wi-Fi/Bluetooth toggles, Keep-Awake, **Webcam Mirror**, **Smart Offline OCR**, **Screen Snip** with **Pin to Screen (`P`)**, and **11×11 Color Picker Loupe** with live **WCAG AA/AAA Contrast & Palette Harmonies**.
 
 ---
 
@@ -167,7 +166,8 @@ Setelah itu tinggal hapus file `Xure.exe`.
 | `Ctrl + Alt + Space` | Open Quick Search / Calculator / Translate / Currency |
 | `Ctrl + Alt + O` | Launch Smart Offline OCR |
 | `Ctrl + Alt + S` | Launch Screen Snip (press `P` to Pin to Screen) |
-| `Ctrl + Alt + C` | Launch 11×11 Color Picker Loupe (`Tab` cycles format) |
+| `Ctrl + Alt + C` | Launch 11×11 Color Picker Loupe (`Tab` cycles format, WCAG & harmony swatches) |
+| `Ctrl + Alt + H` | Toggle Boss-Key Privacy Mask (hides lyrics, todo, clipboard & notes) |
 
 ### Mouse Gestures (on Collapsed Notch)
 
@@ -181,7 +181,7 @@ Setelah itu tinggal hapus file `Xure.exe`.
 
 ### Quick `>` Commands (`Ctrl + Alt + Space`)
 
-`>awake` · `>island` · `>notch` · `>cyber` · `>edge` · `>liquid` · `>obsidian` · `>nord` · `>mocha` · `>titanium` · `>neon` · `>light` · `>ocr` · `>snip` · `>color` · `>mirror` · `>settings` · `>lock` · `>sleep`
+`>awake` · `>island` · `>notch` · `>cyber` · `>edge` · `>stealth` · `>dotmatrix` · `>cassette` · `>liquid` · `>obsidian` · `>nord` · `>mocha` · `>titanium` · `>neon` · `>crt` · `>paper` · `>nothing` · `>light` · `>profile <name>` · `>privacy` · `>prompter` · `>eyebreak` · `>win` · `>ocr` · `>snip` · `>color` · `>mirror` · `>settings` · `>lock` · `>sleep`
 
 ---
 

@@ -9,7 +9,7 @@ use windows::Win32::Graphics::Direct2D::{
 };
 
 use crate::render::{D2DRenderer, FontWeight, TextAlign};
-use crate::theme::{rgba, BotColor, BotEyeStyle, Palette};
+use crate::theme::{rgba, BongoStyle, BotColor, BotEyeStyle, MascotHat, Palette};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MascotMood {
@@ -57,6 +57,16 @@ pub struct MascotState {
     pub is_raining: bool,
     pub low_battery: bool,
     pub show_accessories: bool,
+    /// `#18` Bongo Cat typing pulse state (zero keylogging).
+    pub bongo_timer: f32,
+    pub bongo_side: bool,
+    pub bongo_sweat: bool,
+    pub bongo_style: BongoStyle,
+    /// `#19` Active cosmetic hat resolved from Auto/Override + level.
+    pub active_hat: MascotHat,
+    /// `#20` Drag-to-feed hungry mouth & idle peek-a-boo flag.
+    pub drag_feeding: bool,
+    pub peek_a_boo: bool,
 
     /// Happy / Startled / Charging timers & bounce spring.
     pub happy_until: Option<Instant>,
@@ -92,6 +102,13 @@ impl MascotState {
             is_raining: false,
             low_battery: false,
             show_accessories: true,
+            bongo_timer: 0.0,
+            bongo_side: false,
+            bongo_sweat: false,
+            bongo_style: BongoStyle::Paws,
+            active_hat: MascotHat::None,
+            drag_feeding: false,
+            peek_a_boo: false,
             happy_until: None,
             startled_until: None,
             charging_until: None,
@@ -128,6 +145,15 @@ impl MascotState {
         self.bounce = 0.9;
         self.active_blend = 1.0;
         self.mood = MascotMood::Charging;
+    }
+
+    /// `#18` Triggers a single alternating Bongo Cat paw/drum/spark tap (count-only, zero keylog).
+    pub fn on_key_pulse(&mut self, style: BongoStyle, sweat: bool) {
+        self.bongo_timer = 0.22;
+        self.bongo_side = !self.bongo_side;
+        self.bongo_style = style;
+        self.bongo_sweat = sweat;
+        self.bounce = 0.35;
     }
 
     pub fn set_context(&mut self, bass_level: f32, is_raining: bool, low_battery: bool, show_accessories: bool) {
@@ -295,6 +321,7 @@ impl MascotState {
         if self.bounce < 0.01 {
             self.bounce = 0.0;
         }
+        self.bongo_timer = (self.bongo_timer - dt).max(0.0);
         self.pet_energy = (self.pet_energy - 22.0 * dt).max(0.0);
 
         // Natural organic blinking with occasional double-blink
@@ -362,6 +389,8 @@ impl MascotState {
         gaze_moving
             || self.blink_phase > 0.0
             || self.bounce > 0.03
+            || self.bongo_timer > 0.01
+            || self.drag_feeding
             || matches!(
                 self.mood,
                 MascotMood::Happy
@@ -680,12 +709,71 @@ impl MascotState {
             }
         }
 
-        // Low-battery tiny cyan sweat drop
-        if self.mood == MascotMood::LowBattery {
+        // Low-battery or high-WPM sweat drop
+        if self.mood == MascotMood::LowBattery || (self.bongo_timer > 0.0 && self.bongo_sweat) {
             r.fill_circle(ex_r + pill_w * 1.05, ey - pill_h * 0.18, (size_r * 0.16).max(1.3), rgba(82, 206, 255, 0.88));
         }
 
-        // Tiny floating `z` beside sleeping eyes
+        // `#20` Drag-to-feed hungry open mouth when files hover over Notch
+        if self.drag_feeding {
+            r.fill_circle(ox, ey + pill_h * 0.56, (pill_w * 0.55).max(2.2), rgba(255, 118, 152, 0.92));
+            r.fill_circle(ox, ey + pill_h * 0.54, (pill_w * 0.28).max(1.2), rgba(40, 12, 24, 0.85));
+        }
+
+        // `#18` Bongo Cat reactive typing paws / drums / sparks (count-only, zero keylog)
+        if self.bongo_timer > 0.01 {
+            let active_x = if self.bongo_side { ex_l - pill_w * 0.5 } else { ex_r + pill_w * 0.5 };
+            let tap_y = ey + pill_h * 0.52 + (self.bongo_timer * 18.0).sin() * 2.0;
+            match self.bongo_style {
+                BongoStyle::Paws => {
+                    r.fill_rounded_rect(active_x - 3.2, tap_y - 2.0, 6.4, 4.0, 2.0, eye_col);
+                }
+                BongoStyle::Drums => {
+                    r.stroke_circle(active_x, tap_y, 3.6, 1.2, rgba(255, 204, 72, 0.92));
+                    r.fill_circle(active_x, tap_y, 1.6, col_top);
+                }
+                BongoStyle::Sparks => {
+                    r.fill_circle(active_x, tap_y - 1.5, 2.0, rgba(255, 232, 92, 0.95));
+                    r.fill_circle(active_x + 2.8, tap_y - 3.2, 1.2, col_top);
+                }
+            }
+        }
+
+        // `#19` Tamagotchi cosmetic hats & accessories (auto-unlocked by level or context)
+        if self.show_accessories && self.active_hat != MascotHat::None && size_r >= 7.0 {
+            let hy = ey - pill_h * 0.62;
+            match self.active_hat {
+                MascotHat::CoderGlasses => {
+                    let gw = pill_w * 1.9;
+                    let gh = pill_h * 0.92;
+                    let gc = rgba(74, 255, 168, 0.80);
+                    r.stroke_rounded_rect(ex_l - gw * 0.5, ey - gh * 0.5, gw, gh, 2.0, 0.95, gc);
+                    r.stroke_rounded_rect(ex_r - gw * 0.5, ey - gh * 0.5, gw, gh, 2.0, 0.95, gc);
+                    r.draw_line(ex_l + gw * 0.5, ey, ex_r - gw * 0.5, ey, 0.9, gc);
+                }
+                MascotHat::GamingHeadset => {
+                    draw_arc_curve(r, ox, hy + 1.5, eye_sep * 1.38, -size_r * 0.45, 1.6, col_top);
+                    r.fill_rounded_rect(ex_l - pill_w * 1.55, ey - 3.0, 2.6, 6.0, 1.3, col_top);
+                    r.fill_rounded_rect(ex_r + pill_w * 1.15, ey - 3.0, 2.6, 6.0, 1.3, col_top);
+                }
+                MascotHat::Wizard => {
+                    r.fill_rounded_rect(ox - size_r * 0.85, hy, size_r * 1.7, 2.0, 1.0, rgba(168, 118, 255, 0.95));
+                    r.draw_line(ox - size_r * 0.55, hy, ox, hy - size_r * 0.72, 2.2, rgba(148, 92, 255, 0.95));
+                    r.draw_line(ox + size_r * 0.55, hy, ox, hy - size_r * 0.72, 2.2, rgba(148, 92, 255, 0.95));
+                    r.fill_circle(ox, hy - size_r * 0.76, 1.2, rgba(255, 224, 92, 0.98));
+                }
+                MascotHat::Nightcap => {
+                    draw_arc_curve(r, ox, hy + 1.5, size_r * 0.82, -size_r * 0.45, 2.2, rgba(128, 178, 255, 0.92));
+                    r.fill_circle(ox + size_r * 0.88, hy + 0.5, 1.7, rgba(242, 248, 255, 0.95));
+                }
+                MascotHat::Raincoat => {
+                    draw_arc_curve(r, ox, hy + 2.0, eye_sep * 1.35, -size_r * 0.42, 2.0, rgba(255, 214, 48, 0.92));
+                }
+                MascotHat::Auto | MascotHat::None => {}
+            }
+        }
+
+        // Tiny floating `z` beside sleeping eyes (or subtle idle peek dot)
         if self.mood == MascotMood::Sleeping {
             let z_phase = (elapsed_secs * 0.65) % 1.0;
             let zx = ex_r + pill_w * 1.1 + z_phase * 4.0;

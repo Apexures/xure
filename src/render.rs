@@ -7,17 +7,20 @@ use windows::Win32::Graphics::Direct2D::Common::{
     D2D1_PIXEL_FORMAT, D2D_POINT_2F, D2D_RECT_F, D2D_SIZE_F, D2D_SIZE_U,
 };
 use windows::Win32::Graphics::Direct2D::{
-    D2D1CreateFactory, ID2D1Bitmap1, ID2D1Brush, ID2D1Device, ID2D1DeviceContext, ID2D1Factory,
-    ID2D1Factory1, ID2D1LinearGradientBrush, ID2D1PathGeometry1, ID2D1RadialGradientBrush,
-    ID2D1SolidColorBrush, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_ARC_SEGMENT,
-    D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+    D2D1CreateFactory, ID2D1Bitmap1, ID2D1Brush, ID2D1Device, ID2D1DeviceContext, ID2D1Effect,
+    ID2D1Factory, ID2D1Factory1, ID2D1Image, ID2D1LinearGradientBrush, ID2D1PathGeometry1,
+    ID2D1RadialGradientBrush, ID2D1SolidColorBrush, CLSID_D2D1ColorMatrix,
+    CLSID_D2D1DisplacementMap, CLSID_D2D1GaussianBlur, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_LARGE, D2D1_ARC_SIZE_SMALL, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
     D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_BUFFER_PRECISION_8BPC_UNORM,
-    D2D1_CAP_STYLE_ROUND, D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED, D2D1_COLOR_SPACE_SRGB,
-    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE,
-    D2D1_ELLIPSE,
+    D2D1_CAP_STYLE_ROUND, D2D1_COLORMATRIX_PROP_COLOR_MATRIX,
+    D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED, D2D1_COLOR_SPACE_SRGB,
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DISPLACEMENTMAP_PROP_SCALE,
+    D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ELLIPSE,
     D2D1_EXTEND_MODE_CLAMP, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR,
-    D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
+    D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_LAYER_OPTIONS1_NONE, D2D1_LAYER_PARAMETERS1,
+    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, D2D1_PROPERTY_TYPE_BLOB, D2D1_PROPERTY_TYPE_FLOAT,
     D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES, D2D1_ROUNDED_RECT, D2D1_STROKE_STYLE_PROPERTIES,
     D2D1_SWEEP_DIRECTION_CLOCKWISE, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
 };
@@ -75,6 +78,114 @@ pub enum FontWeight {
     Medium,
     SemiBold,
     Bold,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Ripple {
+    pub x: f32,
+    pub y: f32,
+    pub age: f32,
+    pub max_age: f32,
+    pub max_r: f32,
+    pub color: D2D1_COLOR_F,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Particle {
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub age: f32,
+    pub life: f32,
+    pub size: f32,
+    pub color: D2D1_COLOR_F,
+    pub is_square: bool,
+}
+
+/// Zero-asset pool for `#4` shockwave ripples and `#5` milestone particle bursts.
+pub struct MotionFxState {
+    pub ripples: Vec<Ripple>,
+    pub particles: Vec<Particle>,
+    rng: u32,
+}
+
+impl MotionFxState {
+    pub fn new() -> Self {
+        Self {
+            ripples: Vec::with_capacity(8),
+            particles: Vec::with_capacity(48),
+            rng: 0x2468_ACE1,
+        }
+    }
+
+    fn rand01(&mut self) -> f32 {
+        let mut x = self.rng;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.rng = x;
+        (x & 0x00FF_FFFF) as f32 / 16_777_215.0
+    }
+
+    pub fn spawn_ripple(&mut self, x: f32, y: f32, max_r: f32, color: D2D1_COLOR_F) {
+        if self.ripples.len() >= 10 {
+            self.ripples.remove(0);
+        }
+        self.ripples.push(Ripple { x, y, age: 0.0, max_age: 0.52, max_r: max_r.max(12.0), color });
+    }
+
+    pub fn spawn_burst(&mut self, cx: f32, cy: f32, count: usize, base: D2D1_COLOR_F) {
+        let palette = [
+            base,
+            rgba(255, 214, 10, 1.0),
+            rgba(72, 236, 158, 1.0),
+            rgba(182, 118, 255, 1.0),
+            rgba(255, 112, 162, 1.0),
+        ];
+        for i in 0..count {
+            if self.particles.len() >= 72 {
+                break;
+            }
+            let ang = self.rand01() * std::f32::consts::TAU;
+            let spd = 45.0 + self.rand01() * 115.0;
+            let col = palette[i % palette.len()];
+            let life = 0.55 + self.rand01() * 0.45;
+            let size = 3.2 + self.rand01() * 3.8;
+            self.particles.push(Particle {
+                x: cx,
+                y: cy,
+                vx: ang.cos() * spd,
+                vy: ang.sin() * spd - 36.0,
+                age: 0.0,
+                life,
+                size,
+                color: col,
+                is_square: (i & 1) == 0,
+            });
+        }
+    }
+
+    pub fn step(&mut self, dt: f32) -> bool {
+        let dt = dt.clamp(0.001, 0.05);
+        for rp in &mut self.ripples {
+            rp.age += dt;
+        }
+        self.ripples.retain(|r| r.age < r.max_age);
+        for pt in &mut self.particles {
+            pt.age += dt;
+            pt.x += pt.vx * dt;
+            pt.y += pt.vy * dt;
+            pt.vy += 170.0 * dt;
+            pt.vx *= 0.96;
+        }
+        self.particles.retain(|p| p.age < p.life);
+        !self.ripples.is_empty() || !self.particles.is_empty()
+    }
+
+    pub fn is_active(&self) -> bool {
+        !self.ripples.is_empty() || !self.particles.is_empty()
+    }
 }
 
 pub struct D2DRenderer {
@@ -731,8 +842,12 @@ impl D2DRenderer {
             let bot = y + h;
 
             match style {
-                NotchStyle::FloatingIsland => {
-                    let r = bottom_r.min(h * 0.5).min(w * 0.45);
+                NotchStyle::FloatingIsland | NotchStyle::CassetteFrame => {
+                    let r = if style == NotchStyle::CassetteFrame {
+                        (bottom_r * 0.62).clamp(6.0, 14.0).min(h * 0.45)
+                    } else {
+                        bottom_r.min(h * 0.5).min(w * 0.45)
+                    };
                     let k = 0.5522848 * r;
                     sink.BeginFigure(D2D_POINT_2F { x: left + r, y: top }, D2D1_FIGURE_BEGIN_FILLED);
                     sink.AddLine(D2D_POINT_2F { x: right - r, y: top });
@@ -760,9 +875,9 @@ impl D2DRenderer {
                         point3: D2D_POINT_2F { x: left + r, y: top },
                     });
                 }
-                NotchStyle::CyberHud => {
+                NotchStyle::CyberHud | NotchStyle::DotMatrix => {
                     let ch = (bottom_r * 0.72).clamp(8.0, 20.0).min(h * 0.48);
-                    let flare = (ear_r * 0.6).min(10.0);
+                    let flare = if style == NotchStyle::DotMatrix { 0.0 } else { (ear_r * 0.6).min(10.0) };
                     sink.BeginFigure(D2D_POINT_2F { x: left - flare, y: 0.0 }, D2D1_FIGURE_BEGIN_FILLED);
                     sink.AddLine(D2D_POINT_2F { x: left, y: flare.min(h * 0.35) });
                     sink.AddLine(D2D_POINT_2F { x: left, y: bot - ch });
@@ -772,11 +887,19 @@ impl D2DRenderer {
                     sink.AddLine(D2D_POINT_2F { x: right, y: flare.min(h * 0.35) });
                     sink.AddLine(D2D_POINT_2F { x: right + flare, y: 0.0 });
                 }
-                NotchStyle::Notch | NotchStyle::MinimalEdge => {
-                    let ear = (if style == NotchStyle::MinimalEdge { ear_r * 0.55 } else { ear_r })
-                        .min(h * 0.42)
-                        .min(16.0);
-                    let br = bottom_r.min(h * 0.5).min(w * 0.35);
+                NotchStyle::Notch | NotchStyle::MinimalEdge | NotchStyle::StealthHairline => {
+                    let ear = (if matches!(style, NotchStyle::MinimalEdge | NotchStyle::StealthHairline) {
+                        ear_r * 0.45
+                    } else {
+                        ear_r
+                    })
+                    .min(h * 0.42)
+                    .min(16.0);
+                    let br = if style == NotchStyle::StealthHairline {
+                        (bottom_r * 0.32).clamp(4.0, 10.0).min(h * 0.42)
+                    } else {
+                        bottom_r.min(h * 0.5).min(w * 0.35)
+                    };
                     sink.BeginFigure(D2D_POINT_2F { x: left - ear, y: 0.0 }, D2D1_FIGURE_BEGIN_FILLED);
                     sink.AddBezier(&D2D1_BEZIER_SEGMENT {
                         point1: D2D_POINT_2F { x: left - ear * 0.25, y: 0.0 },
@@ -901,8 +1024,30 @@ impl D2DRenderer {
                 }
             }
 
-            // MinimalEdge signature bottom laser progress bar
-            if style == NotchStyle::MinimalEdge || laser_progress.is_some() {
+            // `#9` Signature silhouette surface details (DotMatrix grid / Cassette corner screws)
+            if style == NotchStyle::DotMatrix {
+                let mut dy = y + 6.0;
+                while dy < y + h - 4.0 {
+                    let mut dx = x + 8.0;
+                    while dx < x + w - 6.0 {
+                        self.fill_circle(dx, dy, 0.85, rgba(255, 255, 255, 0.075));
+                        dx += 10.0;
+                    }
+                    dy += 10.0;
+                }
+            } else if style == NotchStyle::CassetteFrame && h > 26.0 {
+                for (sx, sy) in [
+                    (x + 8.0, y + 8.0),
+                    (x + w - 8.0, y + 8.0),
+                    (x + 8.0, y + h - 8.0),
+                    (x + w - 8.0, y + h - 8.0),
+                ] {
+                    self.fill_circle(sx, sy, 2.2, rgba(210, 218, 232, 0.32));
+                }
+            }
+
+            // MinimalEdge / StealthHairline signature bottom laser progress bar
+            if matches!(style, NotchStyle::MinimalEdge | NotchStyle::StealthHairline) || laser_progress.is_some() {
                 if let Some(lp) = laser_progress {
                     let pw = (w - bottom_r * 1.4).max(20.0) * lp.clamp(0.0, 1.0);
                     let lx = x + bottom_r * 0.7;
@@ -969,7 +1114,217 @@ impl D2DRenderer {
         }
     }
 
-    /// Draws a Split Dual-Pill Companion Bubble (with subtle metaball bridge glow when emerging from main notch).
+    /// `#1` True Direct2D GPU Gooey Metaball bridge (`CLSID_D2D1GaussianBlur` + `CLSID_D2D1ColorMatrix` alpha threshold).
+    /// MUST be called BEFORE `begin_frame()` so target switching stays 100% safe. Returns `None` on GPU/effect fallback.
+    pub fn build_gooey_bridge_bitmap(
+        &self,
+        width_dip: f32,
+        height_dip: f32,
+        gap_dip: f32,
+        spread_dip: f32,
+        strength: f32,
+        color: D2D1_COLOR_F,
+    ) -> Option<ID2D1Bitmap1> {
+        let w = (width_dip.max(24.0) * (self.dpi / 96.0)).ceil() as u32;
+        let h = (height_dip.max(20.0) * (self.dpi / 96.0)).ceil() as u32;
+        if w < 8 || h < 8 || strength <= 0.05 {
+            return None;
+        }
+        unsafe {
+            let fmt = D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            };
+            let props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: fmt,
+                dpiX: self.dpi,
+                dpiY: self.dpi,
+                bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+                ..Default::default()
+            };
+            let src_bmp = self.ctx.CreateBitmap(D2D_SIZE_U { width: w, height: h }, None, 0, &props).ok()?;
+            let dst_bmp = self.ctx.CreateBitmap(D2D_SIZE_U { width: w, height: h }, None, 0, &props).ok()?;
+            let prev_target = self.ctx.GetTarget().ok();
+
+            // 1. Render two close rounded pill lobes into `src_bmp`
+            self.ctx.SetTarget(&src_bmp);
+            self.ctx.BeginDraw();
+            self.ctx.Clear(Some(&D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }));
+            let cy = height_dip * 0.5;
+            let lobe_r = (height_dip * 0.34).max(6.0);
+            let left_cx = (width_dip * 0.5 - gap_dip * 0.5 - lobe_r * 0.4).max(lobe_r * 0.6);
+            let right_cx = (width_dip * 0.5 + gap_dip * 0.5 + lobe_r * 0.4).min(width_dip - lobe_r * 0.6);
+            self.fill_circle(left_cx, cy, lobe_r, D2D1_COLOR_F { a: 1.0, ..color });
+            self.fill_circle(right_cx, cy, lobe_r, D2D1_COLOR_F { a: 1.0, ..color });
+            let bridge_h = (lobe_r * 0.55 * strength).max(3.0);
+            self.fill_rounded_rect(left_cx, cy - bridge_h * 0.5, (right_cx - left_cx).max(2.0), bridge_h, bridge_h * 0.5, D2D1_COLOR_F { a: 0.92, ..color });
+            if self.ctx.EndDraw(None, None).is_err() {
+                if let Some(t) = prev_target { self.ctx.SetTarget(&t); }
+                return None;
+            }
+
+            // 2. Chain GaussianBlur -> ColorMatrix steep alpha threshold -> crisp liquid meniscus!
+            let blur: ID2D1Effect = self.ctx.CreateEffect(&CLSID_D2D1GaussianBlur).ok()?;
+            let src_img: ID2D1Image = src_bmp.cast().ok()?;
+            blur.SetInput(0, &src_img, false);
+            let std_dev = (spread_dip * 0.28 * (0.5 + strength * 0.6)).clamp(2.0, 9.0);
+            let _ = blur.SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION.0 as u32, D2D1_PROPERTY_TYPE_FLOAT, &std_dev.to_le_bytes());
+
+            let mat_fx: ID2D1Effect = self.ctx.CreateEffect(&CLSID_D2D1ColorMatrix).ok()?;
+            let blur_out: ID2D1Image = blur.GetOutput().ok()?;
+            mat_fx.SetInput(0, Some(&blur_out), false);
+            // 5x4 matrix (row-major): boost alpha slope & shift threshold to snap soft blur into liquid contour
+            let m: [f32; 20] = [
+                1.0, 0.0, 0.0, 0.0,
+                0.0, 1.0, 0.0, 0.0,
+                0.0, 0.0, 1.0, 0.0,
+                0.0, 0.0, 0.0, 22.0,
+                0.0, 0.0, 0.0, -9.2,
+            ];
+            let bytes = std::slice::from_raw_parts(m.as_ptr() as *const u8, std::mem::size_of_val(&m));
+            let _ = mat_fx.SetValue(D2D1_COLORMATRIX_PROP_COLOR_MATRIX.0 as u32, D2D1_PROPERTY_TYPE_BLOB, bytes);
+
+            self.ctx.SetTarget(&dst_bmp);
+            self.ctx.BeginDraw();
+            self.ctx.Clear(Some(&D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }));
+            if let Ok(out_img) = mat_fx.GetOutput() {
+                self.ctx.DrawImage(&out_img, None, None, D2D1_INTERPOLATION_MODE_LINEAR, windows::Win32::Graphics::Direct2D::Common::D2D1_COMPOSITE_MODE_SOURCE_OVER);
+            }
+            let ok = self.ctx.EndDraw(None, None).is_ok();
+            if let Some(t) = prev_target {
+                self.ctx.SetTarget(&t);
+            }
+            ok.then_some(dst_bmp)
+        }
+    }
+
+    /// `#7` Applies GPU Gaussian blur + optical bezel DisplacementMap lensing over a live captured region.
+    /// Returns `None` if GPU effects fail so caller seamlessly falls back to wallpaper blur.
+    pub fn build_lensing_backdrop_bitmap(
+        &self,
+        src_bmp: &ID2D1Bitmap1,
+        width_px: u32,
+        height_px: u32,
+        refraction_strength: f32,
+        chromatic: f32,
+    ) -> Option<ID2D1Bitmap1> {
+        let w = width_px.max(16);
+        let h = height_px.max(16);
+        unsafe {
+            let fmt = D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            };
+            let props = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: fmt,
+                dpiX: self.dpi,
+                dpiY: self.dpi,
+                bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+                ..Default::default()
+            };
+            let dst_bmp = self.ctx.CreateBitmap(D2D_SIZE_U { width: w, height: h }, None, 0, &props).ok()?;
+            // Tiny procedural radial-bevel normal map (R=dx, G=dy around neutral 128)
+            let nw = 64u32;
+            let nh = 32u32;
+            let mut nbuf = vec![0u8; (nw * nh * 4) as usize];
+            for y in 0..nh {
+                let ny = (y as f32 / (nh - 1) as f32) * 2.0 - 1.0;
+                for x in 0..nw {
+                    let nx = (x as f32 / (nw - 1) as f32) * 2.0 - 1.0;
+                    let edge = (nx * nx + ny * ny).sqrt().clamp(0.0, 1.0);
+                    let warp = edge * edge * edge;
+                    let dx = (128.0 + nx * warp * 110.0).clamp(0.0, 255.0) as u8;
+                    let dy = (128.0 + ny * warp * 110.0).clamp(0.0, 255.0) as u8;
+                    let off = ((y * nw + x) * 4) as usize;
+                    nbuf[off] = 128;
+                    nbuf[off + 1] = dy;
+                    nbuf[off + 2] = dx;
+                    nbuf[off + 3] = 255;
+                }
+            }
+            let nmap = self.create_bitmap_from_pbgra(nw, nh, &nbuf)?;
+            let blur: ID2D1Effect = self.ctx.CreateEffect(&CLSID_D2D1GaussianBlur).ok()?;
+            let src_img: ID2D1Image = src_bmp.cast().ok()?;
+            blur.SetInput(0, &src_img, false);
+            let sd = (10.0 + (1.0 - refraction_strength) * 6.0).clamp(6.0, 18.0);
+            let _ = blur.SetValue(D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION.0 as u32, D2D1_PROPERTY_TYPE_FLOAT, &sd.to_le_bytes());
+
+            let disp: ID2D1Effect = self.ctx.CreateEffect(&CLSID_D2D1DisplacementMap).ok()?;
+            let blur_out = blur.GetOutput().ok()?;
+            let nmap_img: ID2D1Image = nmap.cast().ok()?;
+            disp.SetInput(0, Some(&blur_out), false);
+            disp.SetInput(1, &nmap_img, false);
+            let scale = (refraction_strength * 38.0 + chromatic * 14.0).clamp(0.0, 56.0);
+            let _ = disp.SetValue(D2D1_DISPLACEMENTMAP_PROP_SCALE.0 as u32, D2D1_PROPERTY_TYPE_FLOAT, &scale.to_le_bytes());
+
+            let prev_target = self.ctx.GetTarget().ok();
+            self.ctx.SetTarget(&dst_bmp);
+            self.ctx.BeginDraw();
+            self.ctx.Clear(Some(&D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }));
+            if let Ok(out_img) = disp.GetOutput() {
+                self.ctx.DrawImage(&out_img, None, None, D2D1_INTERPOLATION_MODE_LINEAR, windows::Win32::Graphics::Direct2D::Common::D2D1_COMPOSITE_MODE_SOURCE_OVER);
+            }
+            let ok = self.ctx.EndDraw(None, None).is_ok();
+            if let Some(t) = prev_target {
+                self.ctx.SetTarget(&t);
+            }
+            ok.then_some(dst_bmp)
+        }
+    }
+
+    /// `#9` Draws subtle CRT phosphor horizontal scanlines inside a clipped rectangle.
+    pub fn draw_crt_scanlines(&self, x: f32, y: f32, w: f32, h: f32) {
+        let mut sy = y + 2.0;
+        let line_col = rgba(0, 0, 0, 0.16);
+        while sy < y + h {
+            self.fill_rounded_rect(x, sy, w, 1.0, 0.0, line_col);
+            sy += 3.0;
+        }
+    }
+
+    /// `#10` Draws micro ambient weather particles (rain streaks, snow dots, optional storm flash) inside the notch.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_weather_particles(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        weather_code: &str,
+        density: f32,
+        elapsed_secs: f32,
+    ) {
+        let is_storm = weather_code.contains("thunder") || weather_code.contains("storm");
+        let is_rain = is_storm || weather_code.contains("rain") || weather_code.contains("shower");
+        let is_snow = weather_code.contains("snow") || weather_code.contains("sleet");
+        if !is_rain && !is_snow {
+            return;
+        }
+        let n = ((10.0 + density.clamp(0.1, 1.0) * 24.0) as usize).min(36);
+        if is_storm {
+            let flash = ((elapsed_secs * 0.7).sin() * (elapsed_secs * 3.1).sin()).powi(12);
+            if flash > 0.25 {
+                self.fill_rounded_rect(x, y, w, h, 14.0, rgba(220, 235, 255, flash * 0.22));
+            }
+        }
+        for i in 0..n {
+            let seed = ((i as u32).wrapping_mul(2654435761)) as f32 / u32::MAX as f32;
+            let seed2 = ((i as u32).wrapping_mul(1597334677)) as f32 / u32::MAX as f32;
+            if is_rain {
+                let speed = 135.0 + seed2 * 85.0;
+                let py = y + ((seed * h + elapsed_secs * speed) % (h + 16.0)) - 8.0;
+                let px = x + ((seed2 * w + elapsed_secs * 18.0) % w);
+                self.draw_line(px, py, px - 2.4, py + 8.5, 1.0, rgba(160, 212, 255, 0.26));
+            } else {
+                let speed = 22.0 + seed2 * 24.0;
+                let py = y + ((seed * h + elapsed_secs * speed) % (h + 12.0)) - 6.0;
+                let px = x + (seed2 * w + (elapsed_secs * 1.4 + i as f32).sin() * 12.0).rem_euclid(w);
+                self.fill_circle(px, py, 1.2 + seed * 1.1, rgba(242, 248, 255, 0.34));
+            }
+        }
+    }
+
+    /// Draws a Split Dual-Pill Companion Bubble (with `#1` GPU gooey metaball bitmap or graceful v1 glow bridge fallback).
     #[allow(clippy::too_many_arguments)]
     pub fn draw_companion_bubble(
         &self,
@@ -1179,6 +1534,454 @@ impl D2DRenderer {
             // Crisp metallic center spindle hole
             self.fill_circle(cx, cy, rad * 0.14, rgba(18, 22, 30, 0.96));
             self.stroke_circle(cx, cy, rad * 0.14, 1.0, rgba(255, 255, 255, 0.35));
+        }
+    }
+
+    /// `#13` Retro translucent Cassette Tape Deck skin with dual reels whose tape radii track song progress.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_cassette_deck(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        angle_deg: f32,
+        progress: f32,
+        bass_shake: f32,
+        accent: D2D1_COLOR_F,
+        is_light: bool,
+    ) {
+        let shake_y = if bass_shake > 0.01 {
+            (angle_deg * 0.9).sin() * bass_shake * 1.6
+        } else {
+            0.0
+        };
+        let cy = y + shake_y;
+        let shell_bg = if is_light { rgba(226, 232, 240, 0.92) } else { rgba(24, 28, 38, 0.96) };
+        let shell_rim = if is_light { rgba(15, 23, 42, 0.22) } else { rgba(255, 255, 255, 0.22) };
+        self.fill_rounded_rect(x, cy, w, h, 10.0, shell_bg);
+        self.stroke_rounded_rect(x, cy, w, h, 10.0, 1.0, shell_rim);
+
+        // Classic colored paper label band at top of cassette
+        let lx = x + 6.0;
+        let ly = cy + 6.0;
+        let lw = w - 12.0;
+        let lh = h * 0.40;
+        self.fill_rounded_rect(lx, ly, lw, lh, 5.0, D2D1_COLOR_F { a: 0.26, ..accent });
+        self.fill_rounded_rect(lx, ly + lh * 0.52, lw, 3.0, 1.5, accent);
+        self.fill_rounded_rect(lx + 5.0, ly + 4.0, lw * 0.52, 2.2, 1.1, rgba(255, 255, 255, 0.48));
+        self.fill_rounded_rect(lx + 5.0, ly + 9.0, lw * 0.34, 2.0, 1.0, rgba(255, 255, 255, 0.28));
+
+        // Recessed tape window
+        let wx = x + 10.0;
+        let wy = cy + h * 0.49;
+        let ww = w - 20.0;
+        let wh = h * 0.32;
+        self.fill_rounded_rect(wx, wy, ww, wh, 5.0, rgba(8, 10, 16, 0.90));
+        self.stroke_rounded_rect(wx, wy, ww, wh, 5.0, 0.8, rgba(255, 255, 255, 0.14));
+
+        // Dual spinning reels: left spool shrinks as song progresses, right spool grows!
+        let p = progress.clamp(0.0, 1.0);
+        let max_spool = (wh * 0.42).max(6.0);
+        let min_spool = (wh * 0.22).max(3.5);
+        let left_tape = max_spool - (max_spool - min_spool) * p;
+        let right_tape = min_spool + (max_spool - min_spool) * p;
+        let reel_y = wy + wh * 0.5;
+        let reel_l = wx + ww * 0.27;
+        let reel_r = wx + ww * 0.73;
+
+        // Magnetic tape ribbon connecting both reels along the bottom guide
+        self.draw_line(
+            reel_l,
+            reel_y + left_tape * 0.75,
+            reel_r,
+            reel_y + right_tape * 0.75,
+            1.4,
+            rgba(72, 48, 38, 0.85),
+        );
+
+        for (rx, spool_r, dir) in [(reel_l, left_tape, 1.0f32), (reel_r, right_tape, 1.0f32)] {
+            self.fill_circle(rx, reel_y, spool_r, rgba(64, 42, 34, 0.95));
+            let hub_r = (wh * 0.19).max(3.0);
+            self.fill_circle(rx, reel_y, hub_r, rgba(235, 238, 246, 0.92));
+            let rad_base = (angle_deg * dir * 1.4).to_radians();
+            for spoke in 0..3 {
+                let a = rad_base + (spoke as f32) * (std::f32::consts::TAU / 3.0);
+                let (sn, cs) = a.sin_cos();
+                self.draw_line(
+                    rx + cs * 1.6,
+                    reel_y + sn * 1.6,
+                    rx + cs * (hub_r - 0.5),
+                    reel_y + sn * (hub_r - 0.5),
+                    1.15,
+                    rgba(20, 24, 34, 0.95),
+                );
+            }
+            self.fill_circle(rx, reel_y, 1.5, rgba(16, 20, 28, 1.0));
+        }
+
+        // Bottom trapezoid capstan lip & tiny corner screws
+        self.fill_rounded_rect(x + w * 0.18, cy + h - 9.0, w * 0.64, 6.0, 2.0, rgba(0, 0, 0, 0.42));
+        for (sx, sy) in [
+            (x + 5.5, cy + h - 5.5),
+            (x + w - 5.5, cy + h - 5.5),
+        ] {
+            self.fill_circle(sx, sy, 1.7, rgba(200, 210, 224, 0.45));
+        }
+    }
+
+    /// `#13` Holographic spinning CD / MiniDisc skin with sweeping rainbow iridescent glare.
+    pub fn draw_holo_cd(
+        &self,
+        bmp: Option<&ID2D1Bitmap1>,
+        cx: f32,
+        cy: f32,
+        rad: f32,
+        angle_deg: f32,
+        accent: D2D1_COLOR_F,
+    ) {
+        unsafe {
+            // Base silver-mirror disc + clipped album art or accent
+            self.fill_circle(cx, cy, rad, rgba(210, 222, 242, 0.92));
+            let ell = D2D1_ELLIPSE {
+                point: D2D_POINT_2F { x: cx, y: cy },
+                radiusX: rad - 1.0,
+                radiusY: rad - 1.0,
+            };
+            if let Ok(geo) = self.d2d_factory.CreateEllipseGeometry(&ell) {
+                let lp = D2D1_LAYER_PARAMETERS1 {
+                    contentBounds: D2D_RECT_F {
+                        left: cx - rad - 1.0,
+                        top: cy - rad - 1.0,
+                        right: cx + rad + 1.0,
+                        bottom: cy + rad + 1.0,
+                    },
+                    geometricMask: std::mem::ManuallyDrop::new(Some(geo.cast().unwrap())),
+                    maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                    maskTransform: windows::Foundation::Numerics::Matrix3x2::identity(),
+                    opacity: 1.0,
+                    opacityBrush: std::mem::ManuallyDrop::new(None),
+                    layerOptions: D2D1_LAYER_OPTIONS1_NONE,
+                };
+                self.ctx.PushLayer(&lp, None);
+
+                let rad_a = angle_deg.to_radians();
+                let (sin_a, cos_a) = rad_a.sin_cos();
+                let rot = windows::Foundation::Numerics::Matrix3x2 {
+                    M11: cos_a,
+                    M12: sin_a,
+                    M21: -sin_a,
+                    M22: cos_a,
+                    M31: cx - cx * cos_a + cy * sin_a,
+                    M32: cy - cx * sin_a - cy * cos_a,
+                };
+                self.ctx.SetTransform(&rot);
+                if let Some(b) = bmp {
+                    self.draw_bitmap_hq(b, cx - rad, cy - rad, rad * 2.0, rad * 2.0, 0.92);
+                } else {
+                    self.fill_circle(cx, cy, rad, D2D1_COLOR_F { a: 0.55, ..accent });
+                }
+                self.ctx.SetTransform(&windows::Foundation::Numerics::Matrix3x2::identity());
+
+                // Sweeping holographic rainbow sheen across the spinning CD surface
+                let s_ang = (angle_deg * 1.15).to_radians();
+                let (ss, cc) = s_ang.sin_cos();
+                let stops = [
+                    D2D1_GRADIENT_STOP { position: 0.0, color: rgba(255, 255, 255, 0.0) },
+                    D2D1_GRADIENT_STOP { position: 0.34, color: rgba(64, 232, 255, 0.42) },
+                    D2D1_GRADIENT_STOP { position: 0.50, color: rgba(255, 255, 255, 0.56) },
+                    D2D1_GRADIENT_STOP { position: 0.66, color: rgba(224, 118, 255, 0.42) },
+                    D2D1_GRADIENT_STOP { position: 1.0, color: rgba(255, 255, 255, 0.0) },
+                ];
+                if let Ok(coll) = self.ctx.CreateGradientStopCollection(
+                    &stops,
+                    D2D1_COLOR_SPACE_SRGB,
+                    D2D1_COLOR_SPACE_SRGB,
+                    D2D1_BUFFER_PRECISION_8BPC_UNORM,
+                    D2D1_EXTEND_MODE_CLAMP,
+                    D2D1_COLOR_INTERPOLATION_MODE_PREMULTIPLIED,
+                ) {
+                    let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                        startPoint: D2D_POINT_2F { x: cx - cc * rad, y: cy - ss * rad },
+                        endPoint: D2D_POINT_2F { x: cx + cc * rad, y: cy + ss * rad },
+                    };
+                    if let Ok(br) = self.ctx.CreateLinearGradientBrush(&props, None, &coll) {
+                        let rect = D2D_RECT_F {
+                            left: cx - rad,
+                            top: cy - rad,
+                            right: cx + rad,
+                            bottom: cy + rad,
+                        };
+                        self.ctx.FillRectangle(&rect, &br);
+                    }
+                }
+
+                self.ctx.PopLayer();
+                let _ = std::mem::ManuallyDrop::into_inner(lp.geometricMask);
+                let _ = std::mem::ManuallyDrop::into_inner(lp.opacityBrush);
+            }
+
+            // Clear plastic inner ring + center spindle hole
+            self.stroke_circle(cx, cy, rad - 0.8, 1.0, rgba(255, 255, 255, 0.45));
+            self.fill_circle(cx, cy, rad * 0.25, rgba(255, 255, 255, 0.22));
+            self.stroke_circle(cx, cy, rad * 0.25, 0.9, rgba(255, 255, 255, 0.55));
+            self.fill_circle(cx, cy, rad * 0.13, rgba(16, 20, 28, 0.92));
+        }
+    }
+
+    /// `#3` Interactive cursor-tracking specular sheen highlight across a glass surface.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_cursor_specular_sheen(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        cursor_x: f32,
+        cursor_y: f32,
+        strength: f32,
+        is_light: bool,
+    ) {
+        let s = strength.clamp(0.0, 1.0);
+        if s <= 0.01 || w < 8.0 || h < 8.0 {
+            return;
+        }
+        let lx = cursor_x.clamp(x - 40.0, x + w + 40.0);
+        let ly = cursor_y.clamp(y - 30.0, y + h + 30.0);
+        let alpha = if is_light { 0.24 * s } else { 0.14 * s };
+        self.draw_ambient_glow(lx, ly, (w * 0.34).max(48.0), (h * 0.58).max(34.0), rgba(235, 246, 255, 1.0), alpha);
+    }
+
+    /// `#14` Sound Jelly smooth bezier audio visualizer.
+    pub fn draw_sound_jelly_viz(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        bands: &[f32],
+        accent: D2D1_COLOR_F,
+    ) {
+        if bands.len() < 2 || w < 6.0 || h < 6.0 {
+            return;
+        }
+        let pts: Vec<(f32, f32)> = bands
+            .iter()
+            .enumerate()
+            .map(|(i, &b)| {
+                let px = x + (i as f32 / (bands.len() - 1) as f32) * w;
+                let v = b.clamp(0.06, 1.0);
+                (px, y + h - v * (h - 2.0) - 1.0)
+            })
+            .collect();
+        self.draw_smooth_area_curve(&pts, y + h, 1.8, accent, 0.34);
+    }
+
+    /// `#14` Mirrored center-out symmetric waveform visualizer.
+    pub fn draw_mirrored_wave_viz(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        bands: &[f32],
+        accent: D2D1_COLOR_F,
+    ) {
+        if bands.is_empty() || w < 8.0 || h < 6.0 {
+            return;
+        }
+        let n = bands.len();
+        let step = w / n as f32;
+        let bar_w = (step * 0.58).clamp(1.6, 5.0);
+        let cy = y + h * 0.5;
+        for (i, &raw) in bands.iter().enumerate() {
+            let v = raw.clamp(0.08, 1.0);
+            let half = (v * h * 0.46).max(1.5);
+            let bx = x + i as f32 * step + (step - bar_w) * 0.5;
+            let a = (0.55 + v * 0.45).min(1.0);
+            self.fill_rounded_rect(
+                bx,
+                cy - half,
+                bar_w,
+                half * 2.0,
+                bar_w * 0.5,
+                D2D1_COLOR_F { a, ..accent },
+            );
+        }
+    }
+
+    /// `#14` Radial Halo circular spectrum wrapping around the Vinyl / CD / Cover art.
+    pub fn draw_radial_halo_viz(
+        &self,
+        cx: f32,
+        cy: f32,
+        inner_r: f32,
+        max_len: f32,
+        bands: &[f32],
+        accent: D2D1_COLOR_F,
+    ) {
+        let count = bands.len() * 2;
+        if count == 0 {
+            return;
+        }
+        for i in 0..count {
+            let b = bands[i % bands.len()].clamp(0.08, 1.0);
+            let ang = (i as f32 / count as f32) * std::f32::consts::TAU - std::f32::consts::FRAC_PI_2;
+            let (sn, cs) = ang.sin_cos();
+            let len = 2.0 + b * max_len;
+            self.draw_line(
+                cx + cs * inner_r,
+                cy + sn * inner_r,
+                cx + cs * (inner_r + len),
+                cy + sn * (inner_r + len),
+                2.0,
+                D2D1_COLOR_F { a: 0.50 + b * 0.50, ..accent },
+            );
+        }
+    }
+
+    /// `#14` Dual retro analog needle VU meter.
+    pub fn draw_analog_vu_viz(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        bands: &[f32],
+        accent: D2D1_COLOR_F,
+        is_light: bool,
+    ) {
+        let half_w = (w - 6.0) * 0.5;
+        let low: f32 = bands.iter().take(6).copied().sum::<f32>() / 6.0;
+        let high: f32 = bands.iter().skip(6).copied().sum::<f32>() / (bands.len().saturating_sub(6).max(1) as f32);
+        let bg = if is_light { rgba(15, 23, 42, 0.08) } else { rgba(255, 255, 255, 0.06) };
+        let fg = if is_light { rgba(15, 23, 42, 0.72) } else { rgba(245, 248, 255, 0.85) };
+        for (idx, (lbl, val)) in [("L", low), ("R", high)].iter().enumerate() {
+            let mx = x + idx as f32 * (half_w + 6.0);
+            self.fill_rounded_rect(mx, y, half_w, h, 7.0, bg);
+            let px = mx + half_w * 0.5;
+            let py = y + h - 4.0;
+            let arc_r = (h * 0.78).min(half_w * 0.44);
+            // Scale tick marks across [-52deg .. +52deg]
+            for t in 0..=4 {
+                let a = (-52.0f32 + t as f32 * 26.0 - 90.0).to_radians();
+                let (sn, cs) = a.sin_cos();
+                let tc = if t == 4 { rgba(255, 82, 92, 0.90) } else { fg };
+                self.draw_line(
+                    px + cs * (arc_r - 3.5),
+                    py + sn * (arc_r - 3.5),
+                    px + cs * arc_r,
+                    py + sn * arc_r,
+                    1.2,
+                    tc,
+                );
+            }
+            let ang = (-52.0 + val.clamp(0.0, 1.0) * 104.0 - 90.0).to_radians();
+            let (sn, cs) = ang.sin_cos();
+            self.draw_line(px, py, px + cs * (arc_r - 1.5), py + sn * (arc_r - 1.5), 1.8, accent);
+            self.fill_circle(px, py, 2.5, fg);
+            self.draw_text(lbl, mx + 5.0, y + 2.0, 14.0, 12.0, 8.2, FontWeight::Bold, TextAlign::Left, false, fg);
+        }
+    }
+
+    /// `#15` Deterministic pseudo-waveform progress scrubber with live playhead animation & hover tooltip.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_waveform_scrubber(
+        &self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        progress: f32,
+        seed_key: &str,
+        live_energy: f32,
+        elapsed_secs: f32,
+        animate: bool,
+        accent: D2D1_COLOR_F,
+        muted: D2D1_COLOR_F,
+        hover_x: Option<f32>,
+        hover_label: Option<&str>,
+        pal: &Palette,
+    ) {
+        // Stable FNV-1a seed from track key so each track displays a distinct waveform profile
+        let mut seed: u32 = 2166136261;
+        for b in seed_key.bytes() {
+            seed ^= b as u32;
+            seed = seed.wrapping_mul(16777619);
+        }
+        if seed == 0 {
+            seed = 0x5855_5245;
+        }
+        let n_bars = ((w / 5.2).floor() as usize).clamp(18, 68);
+        let step = w / n_bars as f32;
+        let bar_w = (step * 0.56).clamp(1.8, 3.2);
+        let cy = y + h * 0.5;
+        let prog = progress.clamp(0.0, 1.0);
+        let played_x = x + w * prog;
+
+        for i in 0..n_bars {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let raw = ((seed & 0xFFFF) as f32) / 65535.0;
+            let t = i as f32 / (n_bars.max(2) - 1) as f32;
+            // Gentle song envelope: quieter intro/outro, fuller chorus middle
+            let env = 0.42 + 0.58 * (t * std::f32::consts::PI).sin().powf(0.65);
+            let mut amp = (0.20 + raw * 0.80) * env;
+            let bx = x + i as f32 * step + (step - bar_w) * 0.5;
+            if animate {
+                let dist = ((bx - played_x) / w).abs();
+                if dist < 0.14 {
+                    let boost = (1.0 - dist / 0.14) * live_energy * 0.32;
+                    amp = (amp + boost + (elapsed_secs * 9.0 + i as f32).sin() * live_energy * 0.08).clamp(0.16, 1.0);
+                }
+            }
+            let bh = (amp * (h - 2.0)).max(3.0);
+            let played = bx + bar_w * 0.5 <= played_x;
+            let col = if played { accent } else { muted };
+            self.fill_rounded_rect(bx, cy - bh * 0.5, bar_w, bh, bar_w * 0.5, col);
+        }
+
+        // Playhead hairline indicator
+        self.fill_rounded_rect(played_x - 1.2, y + 1.0, 2.4, h - 2.0, 1.2, pal.text_primary);
+
+        // Optional hover preview tooltip with exact target timestamp
+        if let (Some(hx), Some(lbl)) = (hover_x, hover_label) {
+            let clamped = hx.clamp(x + 20.0, x + w - 20.0);
+            self.fill_rounded_rect(clamped - 21.0, y - 19.0, 42.0, 16.0, 5.0, pal.bg_bottom);
+            self.stroke_rounded_rect(clamped - 21.0, y - 19.0, 42.0, 16.0, 5.0, 0.8, pal.border);
+            self.draw_text(lbl, clamped - 20.0, y - 19.0, 40.0, 16.0, 9.2, FontWeight::SemiBold, TextAlign::Center, false, pal.text_primary);
+        }
+    }
+
+    /// Renders active shockwave ripples (`#4`) and particle bursts (`#5`).
+    pub fn draw_motion_fx(&self, fx: &MotionFxState) {
+        for rp in &fx.ripples {
+            let t = (rp.age / rp.max_age).clamp(0.0, 1.0);
+            let ease = 1.0 - (1.0 - t) * (1.0 - t);
+            let rad = rp.max_r * ease;
+            let a = rp.color.a * (1.0 - t) * (1.0 - t);
+            if a > 0.01 && rad > 1.0 {
+                self.stroke_circle(
+                    rp.x,
+                    rp.y,
+                    rad,
+                    (2.4 * (1.0 - t * 0.65)).max(0.8),
+                    D2D1_COLOR_F { a, ..rp.color },
+                );
+            }
+        }
+        for pt in &fx.particles {
+            let t = (pt.age / pt.life).clamp(0.0, 1.0);
+            let a = pt.color.a * (1.0 - t);
+            if a > 0.02 {
+                let sz = pt.size * (1.0 - t * 0.45);
+                if pt.is_square {
+                    self.fill_rounded_rect(pt.x - sz * 0.5, pt.y - sz * 0.5, sz, sz, 1.2, D2D1_COLOR_F { a, ..pt.color });
+                } else {
+                    self.fill_circle(pt.x, pt.y, sz * 0.55, D2D1_COLOR_F { a, ..pt.color });
+                }
+            }
         }
     }
 

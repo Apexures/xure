@@ -129,6 +129,70 @@ fn rgb_to_oklch(r: u8, g: u8, b: u8) -> (f32, f32, f32) {
     (l.clamp(0.0, 1.0), c.max(0.0), h)
 }
 
+/// `#32` WCAG 2.1 relative luminance & contrast ratio against black/white.
+pub fn relative_luminance(r: u8, g: u8, b: u8) -> f32 {
+    let lin = |u: u8| -> f32 {
+        let x = u as f32 / 255.0;
+        if x <= 0.03928 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+pub fn wcag_contrast_ratio(rgb_a: (u8, u8, u8), rgb_b: (u8, u8, u8)) -> f32 {
+    let la = relative_luminance(rgb_a.0, rgb_a.1, rgb_a.2);
+    let lb = relative_luminance(rgb_b.0, rgb_b.1, rgb_b.2);
+    let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
+    (hi + 0.05) / (lo + 0.05)
+}
+
+pub fn wcag_grade(ratio: f32) -> &'static str {
+    if ratio >= 7.0 { "AAA" } else if ratio >= 4.5 { "AA" } else if ratio >= 3.0 { "AA+" } else { "Low" }
+}
+
+fn hsl_to_rgb(h: f32, s: f32, l: f32) -> (u8, u8, u8) {
+    let h = h.rem_euclid(360.0);
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+    let m = l - c * 0.5;
+    let (r1, g1, b1) = if h < 60.0 {
+        (c, x, 0.0)
+    } else if h < 120.0 {
+        (x, c, 0.0)
+    } else if h < 180.0 {
+        (0.0, c, x)
+    } else if h < 240.0 {
+        (0.0, x, c)
+    } else if h < 300.0 {
+        (x, 0.0, c)
+    } else {
+        (c, 0.0, x)
+    };
+    (
+        ((r1 + m).clamp(0.0, 1.0) * 255.0).round() as u8,
+        ((g1 + m).clamp(0.0, 1.0) * 255.0).round() as u8,
+        ((b1 + m).clamp(0.0, 1.0) * 255.0).round() as u8,
+    )
+}
+
+/// `#32` Generates complementary/analogous/triadic harmony swatches.
+pub fn harmony_swatches(r: u8, g: u8, b: u8, mode: crate::theme::HarmonyMode) -> Vec<(u8, u8, u8)> {
+    let (h, s, l) = rgb_to_hsl(r, g, b);
+    let sf = (s as f32 / 100.0).clamp(0.25, 0.95);
+    let lf = (l as f32 / 100.0).clamp(0.18, 0.82);
+    match mode {
+        crate::theme::HarmonyMode::Off => Vec::new(),
+        crate::theme::HarmonyMode::Complementary => vec![hsl_to_rgb(h as f32 + 180.0, sf, lf)],
+        crate::theme::HarmonyMode::Analogous => vec![
+            hsl_to_rgb(h as f32 - 30.0, sf, lf),
+            hsl_to_rgb(h as f32 + 30.0, sf, lf),
+        ],
+        crate::theme::HarmonyMode::Triadic => vec![
+            hsl_to_rgb(h as f32 + 120.0, sf, lf),
+            hsl_to_rgb(h as f32 + 240.0, sf, lf),
+        ],
+    }
+}
+
 struct OverlayState {
     mode: OverlayMode,
     color_fmt: ColorFormat,
@@ -211,6 +275,20 @@ impl OverlayState {
 }
 
 /// Launches a modal fullscreen capture overlay on a dedicated UI thread so the main notch never stalls.
+static LOUPE_WCAG_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+static LOUPE_HARMONY_MODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+
+pub fn set_loupe_prefs(wcag_on: bool, mode: crate::theme::HarmonyMode) {
+    LOUPE_WCAG_ON.store(wcag_on, std::sync::atomic::Ordering::Relaxed);
+    let m = match mode {
+        crate::theme::HarmonyMode::Off => 0,
+        crate::theme::HarmonyMode::Complementary => 1,
+        crate::theme::HarmonyMode::Analogous => 2,
+        crate::theme::HarmonyMode::Triadic => 3,
+    };
+    LOUPE_HARMONY_MODE.store(m, std::sync::atomic::Ordering::Relaxed);
+}
+
 pub fn spawn_overlay(mode: OverlayMode, lang: Language, _owner_hwnd: HWND, bg_tx: mpsc::Sender<BgResult>) {
     if OVERLAY_ACTIVE.swap(true, Ordering::AcqRel) {
         return;
@@ -590,10 +668,10 @@ unsafe fn paint_overlay(hdc: HDC, st: &OverlayState) {
         FrameRect(mem_dc, &cross, border_brush);
         let _ = DeleteObject(border_brush);
 
-        // Multi-format rounded pill badge underneath loupe (Tab cycles HEX/RGB/HSL/OKLCH/TW)
+        // Multi-format rounded pill badge underneath loupe (`Tab` cycles format + `#32` WCAG contrast & harmonies!)
         let (r, g, b) = st.sample_rgb(st.cur_x, st.cur_y);
         let by0 = ly + loupe_size + 10;
-        draw_rounded_pill(mem_dc, lx - 5, by0, lx - 5 + badge_w, by0 + 36, 14, 0x001B1613, 0x00584A3E);
+        draw_rounded_pill(mem_dc, lx - 5, by0, lx - 5 + badge_w, by0 + 54, 14, 0x001B1613, 0x00584A3E);
 
         let swatch_bgr = ((b as u32) << 16) | ((g as u32) << 8) | (r as u32);
         draw_rounded_pill(mem_dc, lx + 3, by0 + 8, lx + 23, by0 + 28, 6, swatch_bgr, 0x00FFFFFF);
@@ -603,7 +681,29 @@ unsafe fn paint_overlay(hdc: HDC, st: &OverlayState) {
         let formatted = st.color_fmt.format_rgb(r, g, b);
         let label = format!("{}  [Tab: {}]", formatted, st.color_fmt.tag());
         let wlbl: Vec<u16> = label.encode_utf16().collect();
-        let _ = TextOutW(mem_dc, lx + 30, by0 + 9, &wlbl);
+        let _ = TextOutW(mem_dc, lx + 30, by0 + 8, &wlbl);
+
+        // `#32` Live WCAG AA/AAA contrast vs white & black + configurable harmony swatches
+        let show_wcag = LOUPE_WCAG_ON.load(std::sync::atomic::Ordering::Relaxed);
+        let h_mode = match LOUPE_HARMONY_MODE.load(std::sync::atomic::Ordering::Relaxed) {
+            0 => crate::theme::HarmonyMode::Off,
+            2 => crate::theme::HarmonyMode::Analogous,
+            3 => crate::theme::HarmonyMode::Triadic,
+            _ => crate::theme::HarmonyMode::Complementary,
+        };
+        if show_wcag {
+            let cw = wcag_contrast_ratio((r, g, b), (255, 255, 255));
+            let cb = wcag_contrast_ratio((r, g, b), (0, 0, 0));
+            let wcag_txt = format!("W {:.1}:1 {}  ·  B {:.1}:1 {}", cw, wcag_grade(cw), cb, wcag_grade(cb));
+            let ww: Vec<u16> = wcag_txt.encode_utf16().collect();
+            SetTextColor(mem_dc, COLORREF(0x00B8D4B8));
+            let _ = TextOutW(mem_dc, lx + 6, by0 + 31, &ww);
+        }
+        for (i, (hr, hg, hb)) in harmony_swatches(r, g, b, h_mode).into_iter().enumerate() {
+            let hbgr = ((hb as u32) << 16) | ((hg as u32) << 8) | (hr as u32);
+            let sx = lx + badge_w - 48 + (i as i32) * 20;
+            draw_rounded_pill(mem_dc, sx, by0 + 31, sx + 15, by0 + 46, 4, hbgr, 0x00FFFFFF);
+        }
     } else if st.dragging {
         let (rx, ry, rw, rh) = st.selection_rect();
         if rw > 2 && rh > 2 {
@@ -846,5 +946,14 @@ mod tests {
         assert_eq!(ColorFormat::Tailwind.format_rgb(59, 130, 246), "bg-[#3B82F6]");
         assert!(ColorFormat::Hsl.format_rgb(59, 130, 246).starts_with("hsl("));
         assert!(ColorFormat::Oklch.format_rgb(59, 130, 246).starts_with("oklch("));
+    }
+
+    #[test]
+    fn wcag_contrast_and_harmonies_are_accurate() {
+        let bw = wcag_contrast_ratio((0, 0, 0), (255, 255, 255));
+        assert!((bw - 21.0).abs() < 0.05);
+        assert_eq!(wcag_grade(bw), "AAA");
+        assert_eq!(harmony_swatches(255, 0, 0, crate::theme::HarmonyMode::Complementary).len(), 1);
+        assert_eq!(harmony_swatches(255, 0, 0, crate::theme::HarmonyMode::Triadic).len(), 2);
     }
 }

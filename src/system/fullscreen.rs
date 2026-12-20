@@ -18,6 +18,7 @@ pub const HK_QUICK_TOOLS: i32 = 2;
 pub const HK_SMART_OCR: i32 = 3;
 pub const HK_SCREEN_SNIP: i32 = 4;
 pub const HK_COLOR_PICKER: i32 = 5;
+pub const HK_BOSS_KEY: i32 = 6;
 
 pub fn register_global_hotkeys(hwnd: HWND) {
     unsafe {
@@ -32,12 +33,14 @@ pub fn register_global_hotkeys(hwnd: HWND) {
         let _ = RegisterHotKey(hwnd, HK_SCREEN_SNIP, mods, b'S' as u32);
         // Ctrl+Alt+C = Color Picker Loupe
         let _ = RegisterHotKey(hwnd, HK_COLOR_PICKER, mods, b'C' as u32);
+        // Ctrl+Alt+H = Boss-Key Privacy Mask
+        let _ = RegisterHotKey(hwnd, HK_BOSS_KEY, mods, b'H' as u32);
     }
 }
 
 pub fn unregister_global_hotkeys(hwnd: HWND) {
     unsafe {
-        for id in [HK_TOGGLE_NOTCH, HK_QUICK_TOOLS, HK_SMART_OCR, HK_SCREEN_SNIP, HK_COLOR_PICKER] {
+        for id in [HK_TOGGLE_NOTCH, HK_QUICK_TOOLS, HK_SMART_OCR, HK_SCREEN_SNIP, HK_COLOR_PICKER, HK_BOSS_KEY] {
             let _ = UnregisterHotKey(hwnd, id);
         }
     }
