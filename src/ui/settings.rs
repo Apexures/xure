@@ -102,6 +102,38 @@ impl SettingsSection {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MiniFx {
+    RainbowRim,
+    AudioRim,
+    Circadian,
+    Weather,
+    Ambilight,
+    SplitPill,
+    LiquidBridge,
+    AdaptiveMorph,
+    DragMove,
+    DockZoom,
+    Squash,
+    Specular,
+    Parallax,
+    ClickRipple,
+    BassRipple,
+    Particles,
+    WordPop,
+    DepthFade,
+    BongoPaws,
+    DragFeed,
+    AiToast,
+    UsbPlug,
+    EyeBreakRing,
+    NotifHide,
+    AutoHideStrip,
+    MechKey,
+    KeyOsd,
+    FsHide,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SliderKey {
     GlassOpacity,
     GlassMinOpacity,
@@ -302,7 +334,10 @@ pub struct SettingsView {
     hits: Vec<SettingHit>,
     pub close_requested: bool,
     pub quit_requested: bool,
+    demo_started: Option<Instant>,
 }
+
+const DEMO_DURATION_SECS: f32 = 2.1;
 
 impl SettingsView {
     pub fn new() -> Self {
@@ -321,7 +356,34 @@ impl SettingsView {
             hits: Vec::with_capacity(96),
             close_requested: false,
             quit_requested: false,
+            demo_started: Some(Instant::now()),
         }
+    }
+
+    pub fn is_animating(&self) -> bool {
+        self.demo_started
+            .map(|s| s.elapsed().as_secs_f32() < DEMO_DURATION_SECS)
+            .unwrap_or(false)
+    }
+
+    pub fn trigger_demo(&mut self) {
+        self.demo_started = Some(Instant::now());
+    }
+
+    #[cfg(debug_assertions)]
+    pub fn set_demo_elapsed(&mut self, secs: f32) {
+        self.demo_started = Instant::now().checked_sub(Duration::from_secs_f32(secs.max(0.0)));
+    }
+
+    /// Returns `(is_active, t)` where `t` progresses `0.0..=1.0` during a short demo animation.
+    fn demo_phase(&self) -> (bool, f32) {
+        if let Some(st) = self.demo_started {
+            let e = st.elapsed().as_secs_f32();
+            if e < DEMO_DURATION_SECS {
+                return (true, (e / DEMO_DURATION_SECS).clamp(0.0, 1.0));
+            }
+        }
+        (false, 0.52)
     }
 
     fn set_status(&mut self, msg: impl Into<String>) {
@@ -392,6 +454,7 @@ impl SettingsView {
             let frac = ((x - rx) / rw.max(1.0)).clamp(0.0, 1.0);
             self.apply_slider_value(key, frac, app);
             self.dirty_save = true;
+            self.trigger_demo();
             return true;
         }
         false
@@ -533,6 +596,16 @@ impl SettingsView {
             return false;
         };
 
+        let should_demo = !matches!(
+            action,
+            SettingAction::CloseWindow
+                | SettingAction::QuitApp
+                | SettingAction::FocusSearch
+                | SettingAction::ClearSearch
+                | SettingAction::OpenDataDir
+                | SettingAction::OpenTeleprompterFile
+                | SettingAction::SelectSection(_)
+        );
         let is_id = app.config.language == Language::Id;
         match action {
             SettingAction::CloseWindow => {
@@ -555,6 +628,7 @@ impl SettingsView {
                     self.section = sec;
                     self.scroll_y = 0.0;
                 }
+                self.trigger_demo();
             }
             SettingAction::ResetSection => {
                 app.config.reset_section(self.section.key());
@@ -1124,6 +1198,9 @@ impl SettingsView {
                 }
             }
         }
+        if should_demo {
+            self.trigger_demo();
+        }
         true
     }
 
@@ -1215,7 +1292,55 @@ impl SettingsView {
             sy += 40.0;
         }
 
-        // Active Profile chip, Quit App button & Power Guard hint at bottom of sidebar
+        // Quick Language Switcher (always visible on every tab), Profile chip, Quit App button & hint
+        let lang_y = wy + wh - 132.0;
+        let lang_bg = RectF::new(wx + 12.0, lang_y, side_w - 24.0, 26.0);
+        r.fill_rounded_rect(lang_bg.x, lang_bg.y, lang_bg.w, lang_bg.h, 7.5, pal.surface);
+        draw_icon(r, Icon::Globe, lang_bg.x + 13.0, lang_bg.y + 13.0, 11.0, pal.text_secondary);
+        let pill_w = 42.0;
+        let id_r = RectF::new(lang_bg.x + lang_bg.w - pill_w * 2.0 - 6.0, lang_y + 3.0, pill_w, 20.0);
+        let en_r = RectF::new(lang_bg.x + lang_bg.w - pill_w - 3.0, lang_y + 3.0, pill_w, 20.0);
+        for (rect, lang, lbl) in [(id_r, Language::Id, "ID"), (en_r, Language::En, "EN")] {
+            let active = app.config.language == lang;
+            let hov = rect.contains(self.mouse_x, self.mouse_y);
+            r.fill_rounded_rect(
+                rect.x,
+                rect.y,
+                rect.w,
+                rect.h,
+                5.5,
+                if active { pal.surface_active } else if hov { pal.surface_hover } else { rgba(0, 0, 0, 0.0) },
+            );
+            if active {
+                r.stroke_rounded_rect(rect.x, rect.y, rect.w, rect.h, 5.5, 0.9, pal.accent);
+            }
+            r.draw_text(
+                lbl,
+                rect.x,
+                rect.y,
+                rect.w,
+                rect.h,
+                9.8,
+                if active { FontWeight::Bold } else { FontWeight::Medium },
+                TextAlign::Center,
+                false,
+                if active { pal.text_primary } else { pal.text_secondary },
+            );
+            self.hits.push(SettingHit { rect, action: SettingAction::SetLanguage(lang), scrollable: false });
+        }
+        r.draw_text(
+            if s.id { "Bahasa" } else { "Lang" },
+            lang_bg.x + 24.0,
+            lang_bg.y,
+            40.0,
+            lang_bg.h,
+            9.6,
+            FontWeight::Medium,
+            TextAlign::Left,
+            false,
+            pal.text_secondary,
+        );
+
         let prof_y = wy + wh - 98.0;
         r.fill_rounded_rect(wx + 12.0, prof_y, side_w - 24.0, 24.0, 7.0, pal.surface_active);
         let prof_lbl = format!("{} · {}", if s.id { "Profil" } else { "Profile" }, app.config.active_profile);
@@ -1406,14 +1531,29 @@ impl SettingsView {
         r.end_frame();
     }
 
+    fn spring_curve_sample(preset: SpringPreset, reduce: bool, u: f32) -> f32 {
+        let x = u.clamp(0.0, 1.0);
+        if reduce {
+            return if x < 0.08 { x / 0.08 } else { 1.0 };
+        }
+        match preset {
+            SpringPreset::Calm => 1.0 - (-5.5 * x).exp(),
+            SpringPreset::Balanced => 1.0 - (-5.8 * x).exp() * (9.5 * x).cos(),
+            SpringPreset::Snappy => 1.0 - (-8.5 * x).exp() * (13.0 * x).cos(),
+            SpringPreset::Bouncy => 1.0 - (-3.6 * x).exp() * (16.0 * x).cos(),
+        }
+    }
+
     fn render_preview_stage(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
         let s = app.s();
-        let stage_h = 66.0;
+        let (active, t) = self.demo_phase();
+        let stage_h = 68.0;
         r.draw_card_surface(px, y, pw, stage_h, 13.0, pal, self.mouse_x, self.mouse_y, false);
-        let mini_w = 216.0;
+        let pulse = if active { (t * std::f32::consts::TAU).sin() * 6.0 } else { 0.0 };
+        let mini_w = 216.0 + pulse;
         let mini_h = if app.config.notch_style == NotchStyle::MinimalEdge { 18.0 } else { 32.0 };
         let mini_x = px + (pw - mini_w) * 0.5;
-        let mini_y = if app.config.notch_style == NotchStyle::FloatingIsland { y + 12.0 } else { y + 2.0 };
+        let mini_y = if app.config.notch_style == NotchStyle::FloatingIsland { y + 12.0 } else { y + 4.0 };
         r.draw_notch_shell_styled(
             app.config.notch_style,
             mini_x,
@@ -1427,7 +1567,7 @@ impl SettingsView {
             SETTINGS_H as f32,
             None,
             None,
-            if app.config.iridescent_rim { 0.85 } else { 0.0 },
+            if app.config.iridescent_rim { 0.78 } else { 0.0 },
             Some(0.45),
             0.42,
         );
@@ -1446,425 +1586,227 @@ impl SettingsView {
                 );
                 r.draw_text("24:59", mini_x + mini_w + 10.0, mini_y + 2.0, 50.0, mini_h - 4.0, 10.0, FontWeight::Bold, TextAlign::Center, false, pal.accent);
             }
-            app.mascot.render_integrated(
-                r,
-                mini_x + 28.0,
-                mini_y + mini_h * 0.5,
-                8.2,
-                0.4,
-                pal,
-                app.config.bot_color,
-                app.config.bot_eye_style,
-                None,
-            );
-            r.draw_text(
-                app.config.notch_style.label(s),
-                mini_x + 38.0,
-                mini_y,
-                mini_w - 52.0,
-                mini_h,
-                11.0,
-                FontWeight::SemiBold,
-                TextAlign::Center,
-                false,
-                rgba(245, 248, 255, 0.92),
-            );
+            app.mascot.render_integrated(r, mini_x + 28.0, mini_y + mini_h * 0.5, 8.2, 0.4, pal, app.config.bot_color, app.config.bot_eye_style, None);
+            r.draw_text(app.config.notch_style.label(s), mini_x + 38.0, mini_y, mini_w - 52.0, mini_h, 11.0, FontWeight::SemiBold, TextAlign::Center, false, rgba(245, 248, 255, 0.94));
         }
-        let mut fx_tags: Vec<&str> = Vec::new();
-        if app.config.appearance.audio_rim_enabled {
-            fx_tags.push(if s.id { "Audio Rim" } else { "Audio Rim" });
-        }
-        if app.config.appearance.circadian_enabled {
-            fx_tags.push("Circadian");
-        }
-        if app.config.appearance.weather_fx_enabled {
-            fx_tags.push(if s.id { "Cuaca" } else { "Weather" });
-        }
-        if app.config.appearance.ambilight_enabled {
-            fx_tags.push("Ambilight");
-        }
-        let left_lbl = if fx_tags.is_empty() {
-            if s.id { "Pratinjau Live".to_string() } else { "Live Preview".to_string() }
-        } else {
-            format!("{} · {}", if s.id { "Live" } else { "Live" }, fx_tags.join(" · "))
-        };
-        r.draw_text(
-            &left_lbl,
-            px + 12.0,
-            y + stage_h - 19.0,
-            pw * 0.62,
-            15.0,
-            9.4,
-            FontWeight::Medium,
-            TextAlign::Left,
-            false,
-            pal.text_muted,
-        );
-        r.draw_text(
-            app.config.theme.label(s),
-            px + pw * 0.62,
-            y + stage_h - 19.0,
-            pw * 0.38 - 12.0,
-            15.0,
-            9.8,
-            FontWeight::Medium,
-            TextAlign::Right,
-            false,
-            pal.text_muted,
-        );
+        r.draw_text(app.config.theme.label(s), px + 12.0, y + stage_h - 19.0, pw - 24.0, 15.0, 9.6, FontWeight::Medium, TextAlign::Right, false, pal.text_muted);
         stage_h + 12.0
     }
 
-    fn draw_preview_tag(&self, r: &D2DRenderer, x: f32, y: f32, w: f32, label: &str, active: bool, pal: &Palette) {
-        let bg = if active {
-            if pal.is_light { pal.surface_active } else { rgba(18, 24, 34, 0.68) }
-        } else {
-            pal.surface
-        };
-        r.fill_rounded_rect(x, y, w, 17.0, 5.0, bg);
-        if active {
-            r.stroke_rounded_rect(x, y, w, 17.0, 5.0, 1.0, pal.accent);
-        }
-        r.draw_text(
-            label,
-            x + 2.0,
-            y,
-            w - 4.0,
-            17.0,
-            8.6,
-            if active { FontWeight::SemiBold } else { FontWeight::Medium },
-            TextAlign::Center,
-            false,
-            if active { pal.text_primary } else { pal.text_secondary },
-        );
-    }
-
-    fn render_motion_preview(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
-        let id = app.config.language == Language::Id;
-        let h = 76.0;
-        r.draw_card_surface(px, y, pw, h, 13.0, pal, self.mouse_x, self.mouse_y, false);
-
-        // Left: Spring response curve graph
-        let gx = px + 14.0;
-        let gy = y + 12.0;
-        let gw = 166.0;
-        let gh = 40.0;
-        r.fill_rounded_rect(gx, gy, gw, gh, 8.0, pal.surface);
-        r.draw_line(gx + 8.0, gy + 14.0, gx + gw - 8.0, gy + 14.0, 0.8, pal.border);
-        let pts: [(f32, f32); 7] = if app.config.motion.reduce_motion {
-            [
-                (gx + 8.0, gy + gh - 8.0),
-                (gx + 32.0, gy + 14.0),
-                (gx + 58.0, gy + 14.0),
-                (gx + 86.0, gy + 14.0),
-                (gx + 114.0, gy + 14.0),
-                (gx + 140.0, gy + 14.0),
-                (gx + gw - 8.0, gy + 14.0),
-            ]
-        } else {
-            match app.config.motion.spring_preset {
-                SpringPreset::Calm => [
-                    (gx + 8.0, gy + gh - 8.0),
-                    (gx + 34.0, gy + 24.0),
-                    (gx + 62.0, gy + 17.0),
-                    (gx + 90.0, gy + 14.5),
-                    (gx + 118.0, gy + 14.0),
-                    (gx + 142.0, gy + 14.0),
-                    (gx + gw - 8.0, gy + 14.0),
-                ],
-                SpringPreset::Balanced => [
-                    (gx + 8.0, gy + gh - 8.0),
-                    (gx + 32.0, gy + 13.0),
-                    (gx + 56.0, gy + 10.0),
-                    (gx + 82.0, gy + 15.5),
-                    (gx + 108.0, gy + 13.8),
-                    (gx + 134.0, gy + 14.0),
-                    (gx + gw - 8.0, gy + 14.0),
-                ],
-                SpringPreset::Snappy => [
-                    (gx + 8.0, gy + gh - 8.0),
-                    (gx + 24.0, gy + 9.0),
-                    (gx + 44.0, gy + 15.0),
-                    (gx + 68.0, gy + 14.0),
-                    (gx + 96.0, gy + 14.0),
-                    (gx + 128.0, gy + 14.0),
-                    (gx + gw - 8.0, gy + 14.0),
-                ],
-                SpringPreset::Bouncy => [
-                    (gx + 8.0, gy + gh - 8.0),
-                    (gx + 28.0, gy + 6.0),
-                    (gx + 52.0, gy + 20.0),
-                    (gx + 78.0, gy + 9.5),
-                    (gx + 104.0, gy + 16.5),
-                    (gx + 132.0, gy + 13.0),
-                    (gx + gw - 8.0, gy + 14.0),
-                ],
+    fn draw_mini_fx(&self, r: &D2DRenderer, x: f32, y: f32, fx: MiniFx, on: bool, pal: &Palette) {
+        let w = 54.0;
+        let h = 24.0;
+        let (active, t) = self.demo_phase();
+        let phase = if active { t } else { 0.42 };
+        let cy = y + h * 0.5;
+        let cx = x + w * 0.5;
+        let bg = if on { rgba(16, 22, 32, 0.72) } else { pal.surface };
+        let col = if on { pal.accent } else { pal.text_muted };
+        r.fill_rounded_rect(x, y, w, h, 6.5, bg);
+        match fx {
+            MiniFx::RainbowRim => {
+                r.fill_rounded_rect(x + 9.0, cy - 6.0, 36.0, 12.0, 6.0, rgba(16, 20, 28, 0.92));
+                r.stroke_rounded_rect(x + 9.0, cy - 6.0, 36.0, 12.0, 6.0, 1.3, if on { rgba(140, 210, 255, 0.95) } else { col });
+                if on {
+                    let sx = x + 11.0 + phase * 22.0;
+                    r.fill_rounded_rect(sx, cy - 6.0, 12.0, 2.0, 1.0, rgba(255, 130, 210, 0.95));
+                }
             }
-        };
-        let curve_col = if app.config.motion.reduce_motion { pal.text_muted } else { pal.accent };
-        r.draw_smooth_area_curve(&pts, gy + gh - 6.0, 1.8, curve_col, 0.24);
-
-        // Right: Mini interactive capsule + Gooey bridge + Ripple rings + Particle sparkles
-        let cx = px + 266.0;
-        let cy = y + 32.0;
-        let pill_w = if app.config.split_island { 108.0 } else { 150.0 };
-        let px0 = cx - pill_w * 0.5 + (if app.config.split_island { -18.0 } else { 0.0 });
-        let py0 = cy - 12.0;
-        if !app.config.motion.reduce_motion && (app.config.motion.ripple_on_click || app.config.motion.ripple_on_bass) {
-            let r_alpha = (app.config.motion.ripple_opacity * 0.45).clamp(0.12, 0.55);
-            r.stroke_circle(px0 + pill_w * 0.5, cy, 18.0, 1.2, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: r_alpha, ..pal.accent });
-            r.stroke_circle(px0 + pill_w * 0.5, cy, 27.0, 0.8, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: r_alpha * 0.5, ..pal.accent });
-        }
-        if app.config.split_island && app.config.motion.gooey_enabled && !app.config.motion.reduce_motion {
-            let bridge_a = (0.35 + app.config.motion.gooey_strength * 0.45).clamp(0.25, 0.85);
-            r.fill_rounded_rect(px0 + pill_w - 6.0, cy - 6.0, 24.0, 12.0, 6.0, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: bridge_a, ..rgba(16, 20, 28, 1.0) });
-        }
-        r.fill_rounded_rect(px0, py0, pill_w, 24.0, 12.0, rgba(16, 20, 28, 0.92));
-        r.stroke_rounded_rect(px0, py0, pill_w, 24.0, 12.0, 1.0, pal.accent);
-        if app.config.motion.specular_enabled && !app.config.motion.reduce_motion {
-            r.fill_rounded_rect(px0 + 10.0, py0 + 2.0, 44.0, 5.0, 2.5, rgba(255, 255, 255, (0.14 + app.config.motion.specular_strength * 0.25).clamp(0.1, 0.42)));
-        }
-        if app.config.split_island {
-            r.fill_rounded_rect(px0 + pill_w + 10.0, py0 + 2.0, 44.0, 20.0, 10.0, rgba(16, 20, 28, 0.92));
-            r.stroke_rounded_rect(px0 + pill_w + 10.0, py0 + 2.0, 44.0, 20.0, 10.0, 0.9, pal.accent);
-        }
-        if app.config.motion.particles_enabled && !app.config.motion.reduce_motion {
-            let dots = [(px0 - 12.0, cy - 12.0), (px0 + 18.0, cy - 18.0), (px0 + pill_w + 58.0, cy - 14.0), (px0 + pill_w + 64.0, cy + 10.0), (px0 + 6.0, cy + 15.0)];
-            let cnt = match app.config.motion.particle_density {
-                ParticleDensity::Low => 2,
-                ParticleDensity::Medium => 4,
-                ParticleDensity::High => 5,
-            };
-            for &(dx, dy) in dots.iter().take(cnt) {
-                r.fill_circle(dx, dy, 2.2, pal.accent);
+            MiniFx::AudioRim => {
+                let p = if on && active { (phase * std::f32::consts::TAU * 2.0).sin().abs() * 2.0 } else { 0.0 };
+                r.fill_rounded_rect(x + 9.0, cy - 6.0, 36.0, 12.0, 6.0, rgba(16, 20, 28, 0.92));
+                r.stroke_rounded_rect(x + 9.0, cy - 6.0, 36.0, 12.0, 6.0, 1.0 + p * 0.5, col);
+                for i in 0..4 {
+                    let bh = if on { 3.0 + ((phase * 12.0 + i as f32).sin().abs()) * 6.0 } else { 3.0 };
+                    r.fill_rounded_rect(x + 17.0 + i as f32 * 5.5, cy - bh * 0.5, 3.0, bh, 1.2, col);
+                }
+            }
+            MiniFx::Circadian => {
+                r.fill_circle(x + 16.0, cy, 4.5, rgba(255, 196, 80, if on { 0.95 } else { 0.35 }));
+                r.draw_line(x + 23.0, cy, x + 31.0, cy, 1.0, col);
+                r.fill_circle(x + 38.0, cy, 4.5, rgba(120, 165, 255, if on { 0.95 } else { 0.35 }));
+            }
+            MiniFx::Weather => {
+                for i in 0..4 {
+                    let fx = x + 12.0 + i as f32 * 10.0;
+                    let fy = y + 4.0 + ((phase * 1.8 + i as f32 * 0.31).fract()) * 11.0;
+                    r.draw_line(fx, fy, fx - 1.5, fy + 5.5, 1.2, rgba(145, 210, 255, if on { 0.92 } else { 0.35 }));
+                }
+            }
+            MiniFx::Ambilight => {
+                let ga = if on { 0.55 + (phase * std::f32::consts::TAU).sin().abs() * 0.4 } else { 0.25 };
+                r.fill_rounded_rect(x + 6.0, y + 3.0, w - 12.0, 4.5, 2.2, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: ga, ..col });
+                r.fill_rounded_rect(x + 10.0, y + 10.0, w - 20.0, 10.0, 2.5, rgba(255, 255, 255, 0.08));
+            }
+            MiniFx::SplitPill => {
+                let gap = if on { 4.0 + (phase * std::f32::consts::PI).sin() * 5.0 } else { 1.0 };
+                r.fill_rounded_rect(cx - 20.0 - gap * 0.5, cy - 5.0, 22.0, 10.0, 5.0, col);
+                r.fill_rounded_rect(cx + 2.0 + gap * 0.5, cy - 5.0, 14.0, 10.0, 5.0, col);
+            }
+            MiniFx::LiquidBridge => {
+                let gap = if on { 6.0 + (phase * std::f32::consts::PI).sin() * 6.0 } else { 4.0 };
+                r.fill_rounded_rect(cx - 8.0, cy - 3.0, 16.0, 6.0, 3.0, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: if on { 0.8 } else { 0.3 }, ..col });
+                r.fill_circle(cx - gap - 4.0, cy, 5.5, col);
+                r.fill_circle(cx + gap + 4.0, cy, 4.5, col);
+            }
+            MiniFx::AdaptiveMorph => {
+                let mw = if on { 18.0 + (phase * std::f32::consts::TAU).sin().abs() * 20.0 } else { 26.0 };
+                r.fill_rounded_rect(cx - mw * 0.5, cy - 5.5, mw, 11.0, 5.5, col);
+            }
+            MiniFx::DragMove => {
+                let dx = if on { (phase * std::f32::consts::TAU).sin() * 11.0 } else { 0.0 };
+                r.draw_line(x + 9.0, cy, x + w - 9.0, cy, 0.8, pal.border);
+                r.fill_rounded_rect(cx - 10.0 + dx, cy - 4.5, 20.0, 9.0, 4.5, col);
+            }
+            MiniFx::DockZoom => {
+                for i in 0..5 {
+                    let focus = if on { (phase * 4.0).clamp(0.0, 4.0) } else { 2.0 };
+                    let d = (i as f32 - focus).abs();
+                    let rad = 2.0 + (1.0 - (d / 2.2).min(1.0)) * 2.8;
+                    r.fill_circle(x + 11.0 + i as f32 * 8.0, cy, rad, if d < 0.7 && on { rgba(255, 255, 255, 0.95) } else { col });
+                }
+            }
+            MiniFx::Squash => {
+                let sq = if on { (phase * std::f32::consts::TAU * 2.0).sin() * 3.0 } else { 0.0 };
+                r.fill_rounded_rect(cx - (14.0 + sq), cy - (6.0 - sq * 0.5), 28.0 + sq * 2.0, 12.0 - sq, 5.0, col);
+            }
+            MiniFx::Specular => {
+                r.fill_rounded_rect(x + 9.0, cy - 6.0, 36.0, 12.0, 6.0, rgba(16, 20, 28, 0.9));
+                r.stroke_rounded_rect(x + 9.0, cy - 6.0, 36.0, 12.0, 6.0, 0.9, col);
+                let sx = x + 12.0 + (if on { phase } else { 0.35 }) * 20.0;
+                r.fill_rounded_rect(sx, cy - 4.5, 10.0, 9.0, 3.0, rgba(255, 255, 255, if on { 0.52 } else { 0.14 }));
+            }
+            MiniFx::Parallax => {
+                let dx = if on { (phase * std::f32::consts::TAU).sin() * 4.0 } else { 0.0 };
+                r.fill_rounded_rect(x + 11.0 - dx * 0.5, cy - 6.0, 28.0, 12.0, 3.0, rgba(255, 255, 255, 0.14));
+                r.fill_rounded_rect(x + 15.0 + dx, cy - 4.0, 26.0, 9.0, 3.0, col);
+            }
+            MiniFx::ClickRipple => {
+                let rad = 3.0 + (if on { phase } else { 0.5 }) * 9.0;
+                let a = if on { (1.0 - phase * 0.7).max(0.25) } else { 0.35 };
+                r.fill_circle(cx, cy, 2.2, col);
+                r.stroke_circle(cx, cy, rad, 1.3, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a, ..col });
+            }
+            MiniFx::BassRipple => {
+                let rad = 5.0 + (if on { (phase * std::f32::consts::TAU * 2.0).sin().abs() * 5.0 } else { 2.0 });
+                r.stroke_circle(cx, cy, rad, 1.2, col);
+                r.stroke_circle(cx, cy, rad * 0.58, 1.2, col);
+            }
+            MiniFx::Particles => {
+                for i in 0..6 {
+                    let ang = i as f32 * (std::f32::consts::TAU / 6.0);
+                    let dist = if on { 3.0 + phase * 7.5 } else { 6.0 };
+                    r.fill_circle(cx + ang.cos() * dist, cy + ang.sin() * dist * 0.7, 1.8, col);
+                }
+            }
+            MiniFx::WordPop => {
+                let sz = if on { 9.0 + (phase * std::f32::consts::PI).sin() * 2.8 } else { 9.0 };
+                r.draw_text("Aa", x, y, w, h, sz, FontWeight::Bold, TextAlign::Center, false, col);
+            }
+            MiniFx::DepthFade => {
+                r.fill_rounded_rect(x + 12.0, y + 5.0, 30.0, 2.5, 1.2, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: 0.32, ..col });
+                r.fill_rounded_rect(x + 9.0, cy - 1.5, 36.0, 3.2, 1.5, if on { rgba(255, 255, 255, 0.95) } else { col });
+                r.fill_rounded_rect(x + 12.0, y + h - 7.5, 30.0, 2.5, 1.2, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: 0.32, ..col });
+            }
+            MiniFx::BongoPaws => {
+                let pl = if on && active { (phase * std::f32::consts::TAU * 4.0).sin().max(0.0) * 4.0 } else { 0.0 };
+                let pr = if on && active { (-phase * std::f32::consts::TAU * 4.0).sin().max(0.0) * 4.0 } else { 0.0 };
+                r.fill_circle(cx - 10.0, cy + 3.0 - pl, 4.2, if on { rgba(255, 255, 255, 0.92) } else { col });
+                r.fill_circle(cx + 10.0, cy + 3.0 - pr, 4.2, if on { rgba(255, 255, 255, 0.92) } else { col });
+            }
+            MiniFx::DragFeed => {
+                let open = if on { 2.5 + (phase * std::f32::consts::PI).sin() * 2.5 } else { 1.0 };
+                r.fill_circle(cx - 6.0, cy - 4.0, 1.8, rgba(255, 255, 255, 0.9));
+                r.fill_circle(cx + 6.0, cy - 4.0, 1.8, rgba(255, 255, 255, 0.9));
+                r.fill_rounded_rect(cx - 5.0, cy + 1.0, 10.0, open + 1.0, 2.5, col);
+            }
+            MiniFx::AiToast => {
+                let dy = if on && active && phase < 0.35 { (1.0 - phase / 0.35) * -5.0 } else { 0.0 };
+                r.fill_rounded_rect(x + 8.0, cy - 6.0 + dy, 38.0, 12.0, 4.0, pal.surface_active);
+                r.fill_circle(x + 15.0, cy + dy, 2.6, if on { pal.success } else { col });
+                r.fill_rounded_rect(x + 21.0, cy - 1.5 + dy, 20.0, 3.0, 1.5, col);
+            }
+            MiniFx::UsbPlug => {
+                let dx = if on && active { ((phase * std::f32::consts::PI).sin()) * 4.0 } else { 0.0 };
+                r.fill_rounded_rect(x + 11.0 + dx, cy - 4.0, 18.0, 8.0, 2.5, col);
+                r.fill_rounded_rect(x + 29.0 + dx, cy - 2.5, 6.0, 5.0, 1.0, rgba(255, 255, 255, 0.85));
+            }
+            MiniFx::EyeBreakRing => {
+                let br = 3.5 + (if on { (phase * std::f32::consts::TAU).sin() * 0.5 + 0.5 } else { 0.45 }) * 5.0;
+                r.stroke_circle(cx, cy, br, 1.5, col);
+                r.fill_circle(cx, cy, br * 0.42, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: 0.32, ..col });
+            }
+            MiniFx::NotifHide => {
+                r.draw_text(if on { "••••" } else { "Halo" }, x, y, w, h, 8.8, FontWeight::Bold, TextAlign::Center, false, if on { pal.warning } else { pal.text_primary });
+            }
+            MiniFx::AutoHideStrip => {
+                let sh = if on { ((phase * std::f32::consts::TAU).sin() * 0.5 + 0.5) * 0.8 } else { 0.0 };
+                let nh = (10.0 - sh * 7.0).max(2.6);
+                r.fill_rounded_rect(x + 11.0, y + 3.0 + (1.0 - sh) * 4.0, 32.0, nh, nh * 0.5, col);
+            }
+            MiniFx::MechKey => {
+                let drop = if on && active { (phase * std::f32::consts::TAU * 2.0).sin().max(0.0) * 3.0 } else { 0.0 };
+                r.fill_rounded_rect(cx - 10.0, cy - 6.0 + drop, 20.0, 11.0, 3.0, pal.surface_active);
+                r.stroke_rounded_rect(cx - 10.0, cy - 6.0 + drop, 20.0, 11.0, 3.0, 1.0, col);
+            }
+            MiniFx::KeyOsd => {
+                r.draw_text("⌘K", x, y, w, h, 9.0, FontWeight::Bold, TextAlign::Center, false, col);
+            }
+            MiniFx::FsHide => {
+                r.stroke_rounded_rect(x + 10.0, y + 4.0, 34.0, 16.0, 3.0, 1.0, pal.border);
+                let a = if on { (1.0 - phase * 0.8).max(0.15) } else { 0.9 };
+                r.fill_rounded_rect(cx - 9.0, y + 6.0, 18.0, 4.0, 2.0, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a, ..col });
             }
         }
-
-        // Far right: compact active motion chips
-        let tx = px + pw - 134.0;
-        self.draw_preview_tag(r, tx, y + 11.0, 58.0, app.config.motion.spring_preset.label(id), !app.config.motion.reduce_motion, pal);
-        self.draw_preview_tag(r, tx + 62.0, y + 11.0, 58.0, if app.config.motion.gooey_enabled { "Gooey" } else { "Split" }, app.config.split_island && !app.config.motion.reduce_motion, pal);
-        self.draw_preview_tag(r, tx, y + 32.0, 58.0, "Ripple", (app.config.motion.ripple_on_click || app.config.motion.ripple_on_bass) && !app.config.motion.reduce_motion, pal);
-        self.draw_preview_tag(r, tx + 62.0, y + 32.0, 58.0, if id { "Partikel" } else { "Particles" }, app.config.motion.particles_enabled && !app.config.motion.reduce_motion, pal);
-
-        let caption = if app.config.motion.reduce_motion {
-            if id { "Pratinjau · Reduce Motion aktif (efek dekoratif dijeda)" } else { "Preview · Reduce Motion active (decorative FX paused)" }
-        } else if id {
-            "Pratinjau · Kurva pegas, gooey, ripple & partikel"
-        } else {
-            "Preview · Spring curve, gooey, ripples & particles"
-        };
-        r.draw_text(caption, px + 14.0, y + h - 19.0, pw - 28.0, 15.0, 9.2, FontWeight::Medium, TextAlign::Left, false, pal.text_muted);
-        h + 12.0
     }
 
-    fn render_live_preview(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
-        let id = app.config.language == Language::Id;
-        let h = 84.0;
-        r.draw_card_surface(px, y, pw, h, 13.0, pal, self.mouse_x, self.mouse_y, false);
-
-        let left_w = (pw - 36.0) * 0.52;
-        let lx = px + 12.0;
-        let ly = y + 10.0;
-        // Left mock toast: AI Agent / Notif Mirror preview
-        r.fill_rounded_rect(lx, ly, left_w, 46.0, 9.0, pal.surface);
-        r.stroke_rounded_rect(lx, ly, left_w, 46.0, 9.0, 0.9, if app.config.live.ai_agent_enabled || app.config.live.notif_mirror_enabled { pal.accent } else { pal.border });
-        r.fill_circle(lx + 14.0, ly + 16.0, 4.0, if app.config.live.ai_agent_enabled { pal.success } else { pal.text_muted });
-        r.draw_text(
-            if app.config.live.ai_agent_enabled {
-                if id { "AI Agent · Menunggu Izin" } else { "AI Agent · Needs Approval" }
-            } else if id {
-                "Mirror Notifikasi (Sampel)"
-            } else {
-                "Notification Mirror (Sample)"
-            },
-            lx + 24.0,
-            ly + 6.0,
-            left_w - 32.0,
-            16.0,
-            9.8,
-            FontWeight::SemiBold,
-            TextAlign::Left,
-            false,
-            pal.text_primary,
-        );
-        let body_preview = if app.config.live.notif_hide_body {
-            "••••••  •••••  ••••••••"
-        } else if id {
-            "Contoh pratinjau pesan & status langsung"
-        } else {
-            "Sample live message & approval preview"
-        };
-        r.draw_text(body_preview, lx + 12.0, ly + 24.0, left_w - 22.0, 16.0, 9.2, FontWeight::Regular, TextAlign::Left, false, pal.text_muted);
-
-        // Right mock: Breathing Eye-Break circle + Teleprompter mini lines
-        let rx = lx + left_w + 12.0;
-        let rw = pw - left_w - 36.0;
-        r.fill_rounded_rect(rx, ly, rw, 46.0, 9.0, pal.surface);
-        let bcx = rx + 24.0;
-        let bcy = ly + 23.0;
-        let bcol = if app.config.live.eye_break_enabled { pal.accent } else { pal.text_muted };
-        r.stroke_circle(bcx, bcy, 13.0, 1.5, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: 0.35, ..bcol });
-        r.stroke_circle(bcx, bcy, 8.5, 1.8, bcol);
-        r.draw_text(
-            if app.config.live.eye_break_478 { "4-7-8" } else { "4-4-4" },
-            rx + 44.0,
-            ly + 7.0,
-            rw - 52.0,
-            15.0,
-            9.6,
-            FontWeight::SemiBold,
-            TextAlign::Left,
-            false,
-            pal.text_primary,
-        );
-        let tp_txt = if app.teleprompter_open {
-            if id { "Teleprompter: Aktif" } else { "Teleprompter: Open" }
-        } else {
-            if id { "Skrip · {}px" } else { "Script · {}px" }
-        };
-        let tp_fmt = if app.teleprompter_open {
-            tp_txt.to_string()
-        } else {
-            tp_txt.replace("{}", &format!("{:.0}", app.config.live.teleprompter_font_size))
-        };
-        r.draw_text(&tp_fmt, rx + 44.0, ly + 23.0, rw - 52.0, 15.0, 9.1, FontWeight::Regular, TextAlign::Left, false, pal.text_muted);
-
-        // Bottom live chips
-        let cy_chip = y + h - 22.0;
-        let cw = (pw - 36.0) / 4.0;
-        self.draw_preview_tag(r, px + 12.0, cy_chip, cw, "AI Agent", app.config.live.ai_agent_enabled, pal);
-        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0), cy_chip, cw, "USB HUD", app.config.live.usb_hud_enabled, pal);
-        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0) * 2.0, cy_chip, cw, "Eye-Break", app.config.live.eye_break_enabled, pal);
-        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0) * 3.0, cy_chip, cw, "Downloads", app.config.live.downloads_enabled, pal);
-        h + 12.0
-    }
-
-    fn render_tools_preview(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
-        let s = app.s();
-        let id = s.id;
-        let h = 84.0;
-        r.draw_card_surface(px, y, pw, h, 13.0, pal, self.mouse_x, self.mouse_y, false);
-
-        // Mini monitor top bar showing Notch position + auto-hide hairline + right slot
-        let bx = px + 12.0;
-        let by = y + 10.0;
-        let bw = pw - 24.0;
-        r.fill_rounded_rect(bx, by, bw, 26.0, 6.0, pal.surface);
-        if app.config.auto_hide_strip {
-            r.fill_rounded_rect(bx + bw * 0.5 - 38.0, by, 76.0, 3.0, 1.5, pal.accent);
+    #[allow(clippy::too_many_arguments)]
+    fn draw_switch_row_fx(
+        &mut self,
+        r: &D2DRenderer,
+        x: f32,
+        y: f32,
+        w: f32,
+        title: &str,
+        desc: &str,
+        on: bool,
+        action: SettingAction,
+        tier: Option<EffectTier>,
+        fx: MiniFx,
+        pal: &Palette,
+    ) {
+        let hit_rect = RectF::new(x - 4.0, y - 3.0, w + 8.0, 44.0);
+        let hovered = self.content_clip.contains(self.mouse_x, self.mouse_y) && hit_rect.contains(self.mouse_x, self.mouse_y);
+        if hovered {
+            r.fill_rounded_rect(hit_rect.x, hit_rect.y, hit_rect.w, hit_rect.h, 10.0, pal.surface_hover);
         }
-        let nw = 104.0;
-        let nx = match app.config.notch_position {
-            NotchPosition::Left => bx + 10.0,
-            NotchPosition::Center => bx + (bw - nw) * 0.5,
-            NotchPosition::Right => bx + bw - nw - 10.0,
-        };
-        r.fill_rounded_rect(nx, by + 3.0, nw, 20.0, 10.0, rgba(16, 20, 28, 0.92));
-        r.stroke_rounded_rect(nx, by + 3.0, nw, 20.0, 10.0, 0.9, pal.accent);
-        r.draw_text(
-            app.config.tools.collapsed_right.label(id),
-            nx + 8.0,
-            by + 3.0,
-            nw - 16.0,
-            20.0,
-            9.0,
-            FontWeight::SemiBold,
-            TextAlign::Center,
-            false,
-            rgba(245, 248, 255, 0.92),
-        );
-
-        // Visible primary tab pills preview
-        let t_labels = [s.tab_media(), s.tab_widgets(), s.tab_focus(), s.tab_shelf(), s.tab_quick()];
-        let tw = (bw - 16.0) / 5.0;
-        for (i, lbl) in t_labels.iter().enumerate() {
-            self.draw_preview_tag(r, bx + i as f32 * (tw + 4.0), y + 41.0, tw, lbl, app.config.tools.visible_tabs[i], pal);
-        }
-
-        // Bottom active tool chips
-        let cy_chip = y + h - 22.0;
-        let cw = (bw - 16.0) / 5.0;
-        self.draw_preview_tag(r, bx, cy_chip, cw, "Mech", app.config.tools.mech_sound_enabled, pal);
-        self.draw_preview_tag(r, bx + (cw + 4.0), cy_chip, cw, "SHA-256", app.config.tools.shelf_quick_hash, pal);
-        self.draw_preview_tag(r, bx + (cw + 4.0) * 2.0, cy_chip, cw, "Shake", app.config.tools.shake_summon_enabled, pal);
-        self.draw_preview_tag(r, bx + (cw + 4.0) * 3.0, cy_chip, cw, "OSD", app.config.tools.keystroke_osd_enabled, pal);
-        self.draw_preview_tag(r, bx + (cw + 4.0) * 4.0, cy_chip, cw, "WCAG", app.config.tools.loupe_wcag_enabled, pal);
-        h + 12.0
+        self.draw_row_header(r, x, y, w - 116.0, title, desc, tier, pal);
+        self.draw_mini_fx(r, x + w - 104.0, y + 8.0, fx, on, pal);
+        let t = if on { if hovered { 0.94 } else { 1.0 } } else if hovered { 0.06 } else { 0.0 };
+        r.draw_ios_switch_anim(x + w - 42.0, y + 9.0, t, pal);
+        self.hits.push(SettingHit { rect: hit_rect, action, scrollable: true });
     }
 
     fn render_profiles_preview(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
         let s = app.s();
         let id = s.id;
-        let h = 72.0;
+        let h = 68.0;
         r.draw_card_surface(px, y, pw, h, 13.0, pal, self.mouse_x, self.mouse_y, false);
-
         let left_w = (pw - 36.0) * 0.48;
         let lx = px + 12.0;
         let ly = y + 10.0;
         r.fill_rounded_rect(lx, ly, left_w, h - 20.0, 9.0, pal.surface);
-        r.fill_circle(lx + 15.0, ly + 16.0, 4.0, pal.accent);
-        r.draw_text(
-            &format!("{} · {}", if id { "Profil" } else { "Profile" }, app.config.active_profile),
-            lx + 24.0,
-            ly + 7.0,
-            left_w - 34.0,
-            18.0,
-            11.2,
-            FontWeight::Bold,
-            TextAlign::Left,
-            false,
-            pal.text_primary,
-        );
-        let summary = format!("{} · {}", app.config.notch_style.label(s), app.config.theme.label(s));
-        r.draw_text(&summary, lx + 12.0, ly + 27.0, left_w - 24.0, 16.0, 9.5, FontWeight::Medium, TextAlign::Left, false, pal.text_secondary);
+        r.fill_circle(lx + 15.0, ly + 15.0, 4.0, pal.accent);
+        r.draw_text(&format!("{} · {}", if id { "Profil" } else { "Profile" }, app.config.active_profile), lx + 24.0, ly + 6.0, left_w - 32.0, 18.0, 11.0, FontWeight::Bold, TextAlign::Left, false, pal.text_primary);
+        r.draw_text(&format!("{} · {}", app.config.notch_style.label(s), app.config.theme.label(s)), lx + 12.0, ly + 25.0, left_w - 22.0, 15.0, 9.2, FontWeight::Medium, TextAlign::Left, false, pal.text_secondary);
 
         let rx = lx + left_w + 12.0;
         let rw = pw - left_w - 36.0;
         r.fill_rounded_rect(rx, ly, rw, h - 20.0, 9.0, pal.surface);
         let now = LocalDateTime::now();
         let (pname, ptime, _) = app.prayer_times.next_prayer(now, id);
-        let city_line = format!("{} · {:.0}°C", app.config.city.name, app.weather.temp_c);
-        r.draw_text(&city_line, rx + 12.0, ly + 7.0, rw - 24.0, 18.0, 11.2, FontWeight::Bold, TextAlign::Left, false, pal.text_primary);
-        let pr_line = format!("{pname} {ptime} · {}", app.config.prayer_method.label());
-        r.draw_text(&pr_line, rx + 12.0, ly + 27.0, rw - 24.0, 16.0, 9.5, FontWeight::Medium, TextAlign::Left, false, pal.text_secondary);
-        h + 12.0
-    }
-
-    fn render_shortcuts_preview(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
-        let id = app.config.language == Language::Id;
-        let h = 80.0;
-        r.draw_card_surface(px, y, pw, h, 13.0, pal, self.mouse_x, self.mouse_y, false);
-
-        // Top row: Live Boss-Key Privacy Mask preview pills
-        let status_hdr = if app.privacy_masked {
-            if id { "Mode Privasi AKTIF (Ctrl+Alt+H) — data disembunyikan" } else { "Privacy Mask ACTIVE (Ctrl+Alt+H) — data hidden" }
-        } else if id {
-            "Pratinjau Boss-Key (Ctrl+Alt+H) · item yang ikut disembunyikan:"
-        } else {
-            "Boss-Key Preview (Ctrl+Alt+H) · items masked when active:"
-        };
-        r.draw_text(status_hdr, px + 12.0, y + 7.0, pw - 24.0, 15.0, 9.4, FontWeight::SemiBold, TextAlign::Left, false, if app.privacy_masked { pal.warning } else { pal.text_secondary });
-
-        let bw = pw - 24.0;
-        let cw = (bw - 12.0) / 4.0;
-        let items = [
-            (if id { "Lirik" } else { "Lyrics" }, app.config.privacy.boss_mask_lyrics),
-            ("Todo", app.config.privacy.boss_mask_todo),
-            ("Clipboard", app.config.privacy.boss_mask_clipboard),
-            (if id { "Catatan" } else { "Notes" }, app.config.privacy.boss_mask_notes),
-        ];
-        for (i, (nm, will_mask)) in items.iter().enumerate() {
-            let txt = if app.privacy_masked && *will_mask { "••••••".to_string() } else { (*nm).to_string() };
-            self.draw_preview_tag(r, px + 12.0 + i as f32 * (cw + 4.0), y + 26.0, cw, &txt, *will_mask && app.config.privacy.boss_key_enabled, pal);
-        }
-
-        // Bottom row: Performance Guard & System status chips
-        let cy_chip = y + 49.0;
-        self.draw_preview_tag(r, px + 12.0, cy_chip, cw, "Battery", app.config.privacy.auto_throttle_battery, pal);
-        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0), cy_chip, cw, "Fullscreen", app.config.privacy.auto_throttle_fullscreen, pal);
-        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0) * 2.0, cy_chip, cw, "FS Hide", app.config.fullscreen_auto_hide, pal);
-        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0) * 3.0, cy_chip, cw, "Autostart", app.config.start_with_windows, pal);
+        r.draw_text(&format!("{} · {:.0}°C", app.config.city.name, app.weather.temp_c), rx + 12.0, ly + 6.0, rw - 20.0, 18.0, 10.8, FontWeight::Bold, TextAlign::Left, false, pal.text_primary);
+        r.draw_text(&format!("{pname} {ptime}"), rx + 12.0, ly + 25.0, rw - 20.0, 15.0, 9.2, FontWeight::Medium, TextAlign::Left, false, pal.text_secondary);
         h + 12.0
     }
 
@@ -1872,6 +1814,17 @@ impl SettingsView {
         let s = app.s();
         *cy += self.render_preview_stage(r, app, pal, px, pw, *cy);
 
+        // Language selector pinned at the very top so users can find it immediately
+        self.draw_row_header(r, px, *cy, pw - 210.0, s.set_language(), s.set_language_desc(), None, pal);
+        let lw = 96.0;
+        for (i, (lang, lbl)) in [(Language::Id, "Indonesia"), (Language::En, "English")].iter().enumerate() {
+            let rect = RectF::new(px + pw - lw * 2.0 - 6.0 + i as f32 * (lw + 6.0), *cy + 6.0, lw, 28.0);
+            self.draw_seg(r, rect, lbl, app.config.language == *lang, pal, true);
+            self.hits.push(SettingHit { rect, action: SettingAction::SetLanguage(*lang), scrollable: true });
+        }
+        *cy += 48.0;
+
+        self.sep(r, px, *cy, pw, pal);
         self.draw_row_header(r, px, *cy, pw, s.set_notch_style(), s.set_notch_style_desc(), None, pal);
         *cy += 38.0;
         let gap = 6.0;
@@ -1883,7 +1836,23 @@ impl SettingsView {
                 st_w,
                 31.0,
             );
-            self.draw_seg(r, rect, st.label(s), app.config.notch_style == *st, pal, true);
+            let active = app.config.notch_style == *st;
+            let hov = self.content_clip.contains(self.mouse_x, self.mouse_y) && rect.contains(self.mouse_x, self.mouse_y);
+            r.fill_rounded_rect(rect.x, rect.y, rect.w, rect.h, 8.5, if active { pal.surface_active } else if hov { pal.surface_hover } else { pal.surface });
+            if active { r.stroke_rounded_rect(rect.x, rect.y, rect.w, rect.h, 8.5, 1.15, pal.accent); }
+            let ic = if active { pal.accent } else { pal.text_muted };
+            let ix = rect.x + 8.0;
+            let iy = rect.y + 10.5;
+            match st {
+                NotchStyle::Notch => { r.fill_rounded_rect(ix, iy - 1.5, 18.0, 9.0, 4.0, ic); r.fill_rounded_rect(ix, iy - 1.5, 18.0, 4.0, 1.0, ic); }
+                NotchStyle::FloatingIsland => { r.fill_rounded_rect(ix, iy + 0.5, 18.0, 9.0, 4.5, ic); }
+                NotchStyle::CyberHud => { r.stroke_rounded_rect(ix, iy, 18.0, 10.0, 1.5, 1.2, ic); }
+                NotchStyle::MinimalEdge => { r.fill_rounded_rect(ix, iy + 3.5, 18.0, 3.0, 1.5, ic); }
+                NotchStyle::StealthHairline => { r.fill_rounded_rect(ix, iy + 4.0, 18.0, 2.0, 1.0, ic); }
+                NotchStyle::DotMatrix => { for d in 0..3 { r.fill_circle(ix + 3.0 + d as f32 * 6.0, iy + 5.0, 2.1, ic); } }
+                NotchStyle::CassetteFrame => { r.stroke_rounded_rect(ix, iy, 18.0, 10.0, 2.0, 1.0, ic); r.fill_circle(ix + 5.5, iy + 5.0, 1.9, ic); r.fill_circle(ix + 12.5, iy + 5.0, 1.9, ic); }
+            }
+            r.draw_text(st.label(s), rect.x + 29.0, rect.y, rect.w - 33.0, rect.h, 10.2, if active { FontWeight::SemiBold } else { FontWeight::Medium }, TextAlign::Left, false, if active { pal.text_primary } else { pal.text_secondary });
             self.hits.push(SettingHit { rect, action: SettingAction::SetNotchStyle(*st), scrollable: true });
         }
         *cy += 78.0;
@@ -1912,13 +1881,13 @@ impl SettingsView {
         self.sep(r, px, *cy, pw, pal);
         self.draw_row_header(
             r, px, *cy, pw,
-            if s.id { "Mode Latar Kaca & Refraksi Live" } else { "Glass Backdrop & Live Refraction" },
+            if s.id { "Efek Latar Kaca" } else { "Glass Background Style" },
             if app.live_lensing_fallback {
-                if s.id { "Fallback aktif: DRM/layar kosong, kembali ke Wallpaper Blur" } else { "Fallback active: DRM/blank frame, reverted to Wallpaper Blur" }
+                if s.id { "Kembali otomatis ke blur wallpaper karena layar terlindungi (DRM)" } else { "Auto-reverted to wallpaper blur due to protected content" }
             } else if s.id {
-                "Wallpaper Blur (ringan), Live Lens (pembiasan real-time), atau Solid"
+                "Blur wallpaper (ringan), efek kaca langsung, atau warna polos"
             } else {
-                "Wallpaper Blur (light), Live Lens (real-time lensing), or Solid"
+                "Wallpaper blur (light), live glass lens, or solid color"
             },
             Some(if app.config.appearance.backdrop_mode == BackdropMode::LiveRefraction { EffectTier::High } else { EffectTier::Zero }),
             pal,
@@ -1939,17 +1908,17 @@ impl SettingsView {
                 self.hits.push(SettingHit { rect, action: SettingAction::SetRefractionFps(*fps), scrollable: true });
             }
             *cy += 34.0;
-            self.draw_slider_row(r, px, *cy, pw, if s.id { "Kekuatan Refraksi" } else { "Refraction Strength" }, "", &format!("{}%", (app.config.appearance.refraction_strength * 100.0).round() as i32), SliderKey::RefractionStrength, Self::slider_frac(SliderKey::RefractionStrength, app), None, pal);
+            self.draw_slider_row(r, px, *cy, pw, if s.id { "Kuat Efek Lensa" } else { "Lens Strength" }, "", &format!("{}%", (app.config.appearance.refraction_strength * 100.0).round() as i32), SliderKey::RefractionStrength, Self::slider_frac(SliderKey::RefractionStrength, app), None, pal);
             *cy += 38.0;
-            self.draw_slider_row(r, px, *cy, pw, if s.id { "Dispersi Kromatik" } else { "Chromatic Dispersion" }, "", &format!("{}%", (app.config.appearance.chromatic_dispersion * 100.0).round() as i32), SliderKey::ChromaticDispersion, Self::slider_frac(SliderKey::ChromaticDispersion, app), None, pal);
+            self.draw_slider_row(r, px, *cy, pw, if s.id { "Kilau Pelangi Tepi" } else { "Rainbow Edge Split" }, "", &format!("{}%", (app.config.appearance.chromatic_dispersion * 100.0).round() as i32), SliderKey::ChromaticDispersion, Self::slider_frac(SliderKey::ChromaticDispersion, app), None, pal);
             *cy += 42.0;
         }
 
         self.sep(r, px, *cy, pw, pal);
         self.draw_slider_row(
             r, px, *cy, pw,
-            if s.id { "Opasitas Kaca" } else { "Glass Opacity" },
-            if s.id { "Kontrol ketebalan tint Liquid Glass di atas wallpaper" } else { "Adjust Liquid Glass tint opacity over wallpaper" },
+            if s.id { "Transparansi Kaca" } else { "Glass Opacity" },
+            if s.id { "Atur seberapa tebal atau bening tampilan kaca di atas wallpaper" } else { "Adjust how solid or clear the glass looks over wallpaper" },
             &format!("{}%", (app.config.appearance.glass_opacity * 100.0).round() as i32),
             SliderKey::GlassOpacity,
             Self::slider_frac(SliderKey::GlassOpacity, app),
@@ -1959,8 +1928,8 @@ impl SettingsView {
         *cy += 54.0;
         self.draw_slider_row(
             r, px, *cy, pw,
-            if s.id { "Batas Minimum Opasitas (Aksesibilitas)" } else { "Minimum Glass Opacity (Accessibility)" },
-            if s.id { "Menjamin keterbacaan teks di atas wallpaper kontras tinggi" } else { "Enforces legible contrast floor over busy wallpapers" },
+            if s.id { "Batas Gelap Minimum" } else { "Minimum Opacity" },
+            if s.id { "Supaya tulisan tetap jelas terbaca di wallpaper terang" } else { "Keeps text easy to read on bright wallpapers" },
             &format!("{}%", (app.config.appearance.glass_min_opacity * 100.0).round() as i32),
             SliderKey::GlassMinOpacity,
             Self::slider_frac(SliderKey::GlassMinOpacity, app),
@@ -1970,23 +1939,23 @@ impl SettingsView {
         *cy += 54.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, s.set_iridescent_rim(), s.set_iridescent_rim_desc(), app.config.iridescent_rim, SettingAction::ToggleIridescentRim, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, s.set_iridescent_rim(), s.set_iridescent_rim_desc(), app.config.iridescent_rim, SettingAction::ToggleIridescentRim, Some(EffectTier::Low), MiniFx::RainbowRim, pal);
         *cy += 48.0;
-        self.draw_switch_row(r, px, *cy, pw, if s.id { "Audio-Reactive Living Border" } else { "Audio-Reactive Living Border" }, if s.id { "Pendaran tepi berdenyut mengikuti energi musik WASAPI" } else { "Rim pulses dynamically to live WASAPI audio energy" }, app.config.appearance.audio_rim_enabled, SettingAction::ToggleAudioRim, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if s.id { "Bingkai Berdenyut Ikut Musik" } else { "Music-Reactive Border" }, if s.id { "Cahaya tepi berdenyut mengikuti suara musik yang sedang diputar" } else { "Border glow pulses along with your live music" }, app.config.appearance.audio_rim_enabled, SettingAction::ToggleAudioRim, Some(EffectTier::Low), MiniFx::AudioRim, pal);
         *cy += 46.0;
-        self.draw_slider_row(r, px, *cy, pw, if s.id { "Intensitas Rim Audio" } else { "Audio Rim Intensity" }, "", &format!("{}%", (app.config.appearance.audio_rim_intensity * 100.0).round() as i32), SliderKey::AudioRimIntensity, Self::slider_frac(SliderKey::AudioRimIntensity, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if s.id { "Kekuatan Cahaya Musik" } else { "Border Glow Strength" }, "", &format!("{}%", (app.config.appearance.audio_rim_intensity * 100.0).round() as i32), SliderKey::AudioRimIntensity, Self::slider_frac(SliderKey::AudioRimIntensity, app), None, pal);
         *cy += 40.0;
-        self.draw_switch_row(r, px, *cy, pw, if s.id { "Pendaran Rim saat Mic Aktif" } else { "Glow Rim While Mic Active" }, "", app.config.appearance.audio_rim_mic_glow, SettingAction::ToggleAudioRimMic, None, pal);
+        self.draw_switch_row(r, px, *cy, pw, if s.id { "Menyala Saat Mikrofon Aktif" } else { "Glow When Mic Is On" }, "", app.config.appearance.audio_rim_mic_glow, SettingAction::ToggleAudioRimMic, None, pal);
         *cy += 46.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if s.id { "Tint Waktu Otomatis (Circadian)" } else { "Circadian Sky Tint" }, if s.id { "Nuansa subuh/siang/senja/malam tipis mengikuti jam lokal" } else { "Subtle dawn/day/sunset/night tint following local clock" }, app.config.appearance.circadian_enabled, SettingAction::ToggleCircadian, Some(EffectTier::Zero), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if s.id { "Nuansa Warna Ikut Jam" } else { "Time-of-Day Tint" }, if s.id { "Warna kaca berubah tipis sesuai pagi, siang, sore, dan malam" } else { "Soft tint shifts gently from morning to night" }, app.config.appearance.circadian_enabled, SettingAction::ToggleCircadian, Some(EffectTier::Zero), MiniFx::Circadian, pal);
         *cy += 46.0;
-        self.draw_slider_row(r, px, *cy, pw, if s.id { "Kekuatan Tint Waktu" } else { "Circadian Strength" }, "", &format!("{}%", (app.config.appearance.circadian_strength * 100.0).round() as i32), SliderKey::CircadianStrength, Self::slider_frac(SliderKey::CircadianStrength, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if s.id { "Kekuatan Nuansa Jam" } else { "Tint Strength" }, "", &format!("{}%", (app.config.appearance.circadian_strength * 100.0).round() as i32), SliderKey::CircadianStrength, Self::slider_frac(SliderKey::CircadianStrength, app), None, pal);
         *cy += 40.0;
-        self.draw_switch_row(r, px, *cy, pw, if s.id { "Efek Partikel Cuaca Mikro" } else { "Micro Weather Particles" }, if s.id { "Hujan, salju, atau kilat halus di kaca Notch saat cuaca buruk" } else { "Rain streaks, snow dots or soft lightning on glass" }, app.config.appearance.weather_fx_enabled, SettingAction::ToggleWeatherFx, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if s.id { "Efek Cuaca di Kaca" } else { "Weather Glass Effects" }, if s.id { "Tetes hujan, salju, atau kilat halus saat cuaca berubah" } else { "Light rain, snow, or soft flashes matching weather" }, app.config.appearance.weather_fx_enabled, SettingAction::ToggleWeatherFx, Some(EffectTier::Low), MiniFx::Weather, pal);
         *cy += 46.0;
-        self.draw_slider_row(r, px, *cy, pw, if s.id { "Kepadatan Cuaca" } else { "Weather Density" }, "", &format!("{}%", (app.config.appearance.weather_fx_density * 100.0).round() as i32), SliderKey::WeatherDensity, Self::slider_frac(SliderKey::WeatherDensity, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if s.id { "Banyaknya Partikel Cuaca" } else { "Weather Intensity" }, "", &format!("{}%", (app.config.appearance.weather_fx_density * 100.0).round() as i32), SliderKey::WeatherDensity, Self::slider_frac(SliderKey::WeatherDensity, app), None, pal);
         *cy += 38.0;
         let wbtn_w = (pw - 12.0) / 3.0;
         for (i, (lbl, code)) in [
@@ -2001,13 +1970,13 @@ impl SettingsView {
         *cy += 40.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if s.id { "Top-Edge Mini Ambilight" } else { "Top-Edge Mini Ambilight" }, if s.id { "Pita cahaya warna sampul album tipis di tepi atas layar" } else { "Whisper-thin album-matched glow along top monitor edge" }, app.config.appearance.ambilight_enabled, SettingAction::ToggleAmbilight, Some(EffectTier::Med), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if s.id { "Cahaya Tepi Atas Layar" } else { "Top-Edge Glow Bar" }, if s.id { "Garis cahaya tipis di atas layar mengikuti warna sampul lagu" } else { "Soft top-screen glow matching the current album art" }, app.config.appearance.ambilight_enabled, SettingAction::ToggleAmbilight, Some(EffectTier::Med), MiniFx::Ambilight, pal);
         *cy += 46.0;
-        self.draw_switch_row(r, px, *cy, pw, if s.id { "Ambilight Hanya Saat Musik" } else { "Ambilight Music Only" }, "", app.config.appearance.ambilight_music_only, SettingAction::ToggleAmbilightMusicOnly, None, pal);
+        self.draw_switch_row(r, px, *cy, pw, if s.id { "Hanya Saat Musik Diputar" } else { "Only While Music Plays" }, "", app.config.appearance.ambilight_music_only, SettingAction::ToggleAmbilightMusicOnly, None, pal);
         *cy += 42.0;
-        self.draw_slider_row(r, px, *cy, pw, if s.id { "Tinggi Pita Ambilight" } else { "Ambilight Height" }, "", &format!("{}px", app.config.appearance.ambilight_height.round() as i32), SliderKey::AmbilightHeight, Self::slider_frac(SliderKey::AmbilightHeight, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if s.id { "Tinggi Cahaya Atas" } else { "Glow Height" }, "", &format!("{}px", app.config.appearance.ambilight_height.round() as i32), SliderKey::AmbilightHeight, Self::slider_frac(SliderKey::AmbilightHeight, app), None, pal);
         *cy += 38.0;
-        self.draw_slider_row(r, px, *cy, pw, if s.id { "Opasitas Ambilight" } else { "Ambilight Opacity" }, "", &format!("{}%", (app.config.appearance.ambilight_opacity * 100.0).round() as i32), SliderKey::AmbilightOpacity, Self::slider_frac(SliderKey::AmbilightOpacity, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if s.id { "Kecerahan Cahaya Atas" } else { "Glow Brightness" }, "", &format!("{}%", (app.config.appearance.ambilight_opacity * 100.0).round() as i32), SliderKey::AmbilightOpacity, Self::slider_frac(SliderKey::AmbilightOpacity, app), None, pal);
         *cy += 48.0;
 
         self.sep(r, px, *cy, pw, pal);
@@ -2038,23 +2007,12 @@ impl SettingsView {
             self.hits.push(SettingHit { rect, action: SettingAction::SetNotchSize(*sz), scrollable: true });
         }
         *cy += 52.0;
-
-        self.sep(r, px, *cy, pw, pal);
-        self.draw_row_header(r, px, *cy, pw, s.set_language(), s.set_language_desc(), None, pal);
-        *cy += 38.0;
-        let lw = (pw - 10.0) * 0.5;
-        for (i, (lang, lbl)) in [(Language::Id, "Bahasa Indonesia"), (Language::En, "English")].iter().enumerate() {
-            let rect = RectF::new(px + i as f32 * (lw + 10.0), *cy, lw, 30.0);
-            self.draw_seg(r, rect, lbl, app.config.language == *lang, pal, true);
-            self.hits.push(SettingHit { rect, action: SettingAction::SetLanguage(*lang), scrollable: true });
-        }
-        *cy += 42.0;
     }
 
     fn render_motion(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
         let id = app.config.language == Language::Id;
         let s = app.s();
-        *cy += self.render_motion_preview(r, app, pal, px, pw, *cy);
+        let (demo_on, demo_t) = self.demo_phase();
         // Quick Action Test Bar
         let test_btn = RectF::new(px + pw - 108.0, *cy + 6.0, 108.0, 28.0);
         self.draw_row_header(
@@ -2071,8 +2029,8 @@ impl SettingsView {
         self.sep(r, px, *cy, pw, pal);
         self.draw_switch_row(
             r, px, *cy, pw,
-            if id { "Kurangi Gerakan (Reduce Motion)" } else { "Reduce Motion (Accessibility)" },
-            if id { "Matikan squash, specular sweep, ripple, dan partikel sekaligus" } else { "Globally disable squash, specular sweep, ripples & particles" },
+            if id { "Kurangi Gerakan" } else { "Reduce Motion" },
+            if id { "Matikan efek pantul, kilap, riak, dan partikel sekaligus" } else { "Turn off bounce, shine, ripples, and particles at once" },
             app.config.motion.reduce_motion,
             SettingAction::ToggleReduceMotion,
             Some(EffectTier::Zero),
@@ -2081,33 +2039,50 @@ impl SettingsView {
         *cy += 52.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_row_header(r, px, *cy, pw, if id { "Preset Fisika Pegas (Spring)" } else { "Spring Physics Preset" }, if id { "Kecepatan & pantulan morphing saat buka/tutup Notch" } else { "Speed & bounce feel when morphing Notch" }, Some(EffectTier::Zero), pal);
+        self.draw_row_header(r, px, *cy, pw, if id { "Gaya Gerakan Buka/Tutup" } else { "Open/Close Animation Feel" }, if id { "Pilih seberapa halus atau membal saat Notch membuka" } else { "Choose how calm or bouncy the Notch opens and closes" }, Some(EffectTier::Zero), pal);
         *cy += 38.0;
         let gap = 6.0;
         let sw = (pw - gap * 3.0) / 4.0;
         for (i, p) in SpringPreset::ALL.iter().enumerate() {
-            let rect = RectF::new(px + i as f32 * (sw + gap), *cy, sw, 30.0);
-            self.draw_seg(r, rect, p.label(id), app.config.motion.spring_preset == *p, pal, true);
+            let rect = RectF::new(px + i as f32 * (sw + gap), *cy, sw, 52.0);
+            let active = app.config.motion.spring_preset == *p;
+            let hov = self.content_clip.contains(self.mouse_x, self.mouse_y) && rect.contains(self.mouse_x, self.mouse_y);
+            r.fill_rounded_rect(rect.x, rect.y, rect.w, rect.h, 9.0, if active { pal.surface_active } else if hov { pal.surface_hover } else { pal.surface });
+            if active { r.stroke_rounded_rect(rect.x, rect.y, rect.w, rect.h, 9.0, 1.2, pal.accent); }
+            let base_y = rect.y + 27.0;
+            let top_y = rect.y + 11.0;
+            let mut pts = [(0.0f32, 0.0f32); 7];
+            for (k, pt) in pts.iter_mut().enumerate() {
+                let u = k as f32 / 6.0;
+                let v = Self::spring_curve_sample(*p, false, u);
+                *pt = (rect.x + 12.0 + u * (rect.w - 24.0), base_y - v * (base_y - top_y));
+            }
+            let c = if active { pal.accent } else { pal.text_muted };
+            r.draw_smooth_area_curve(&pts, base_y + 2.0, 1.6, c, if active { 0.22 } else { 0.08 });
+            let du = if demo_on && active { demo_t } else { 0.45 };
+            let dv = Self::spring_curve_sample(*p, false, du);
+            r.fill_circle(rect.x + 12.0 + du * (rect.w - 24.0), base_y - dv * (base_y - top_y), 3.0, if active { rgba(255, 255, 255, 0.96) } else { c });
+            r.draw_text(p.label(id), rect.x + 4.0, rect.y + 31.0, rect.w - 8.0, 18.0, 10.4, if active { FontWeight::SemiBold } else { FontWeight::Medium }, TextAlign::Center, false, if active { pal.text_primary } else { pal.text_secondary });
             self.hits.push(SettingHit { rect, action: SettingAction::SetSpringPreset(*p), scrollable: true });
         }
-        *cy += 44.0;
+        *cy += 64.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, s.set_split_island(), s.set_split_island_desc(), app.config.split_island, SettingAction::ToggleSplitIsland, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, s.set_split_island(), s.set_split_island_desc(), app.config.split_island, SettingAction::ToggleSplitIsland, Some(EffectTier::Low), MiniFx::SplitPill, pal);
         *cy += 50.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "True Gooey Metaball (GPU D2D)" } else { "True Gooey Metaball (GPU D2D)" }, if id { "Jembatan cairan Blur + Alpha Threshold antara dua pil (auto-fallback)" } else { "Liquid Blur + Alpha Threshold bridge between split pills (auto-fallback)" }, app.config.motion.gooey_enabled, SettingAction::ToggleGooey, Some(EffectTier::Med), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Sambungan Cair Antar Kapsul" } else { "Liquid Bridge Between Pills" }, if id { "Efek menyatu halus seperti cairan di antara dua kapsul" } else { "Smooth liquid merge effect between split pills" }, app.config.motion.gooey_enabled, SettingAction::ToggleGooey, Some(EffectTier::Med), MiniFx::LiquidBridge, pal);
         *cy += 46.0;
-        self.draw_slider_row(r, px, *cy, pw, if id { "Kekuatan Gooey" } else { "Gooey Strength" }, "", &format!("{}%", (app.config.motion.gooey_strength * 100.0).round() as i32), SliderKey::GooeyStrength, Self::slider_frac(SliderKey::GooeyStrength, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if id { "Kuat Sambungan Cair" } else { "Bridge Strength" }, "", &format!("{}%", (app.config.motion.gooey_strength * 100.0).round() as i32), SliderKey::GooeyStrength, Self::slider_frac(SliderKey::GooeyStrength, app), None, pal);
         *cy += 38.0;
-        self.draw_slider_row(r, px, *cy, pw, if id { "Sebaran Blur Gooey" } else { "Gooey Spread" }, "", &format!("{:.0}px", app.config.motion.gooey_spread), SliderKey::GooeySpread, Self::slider_frac(SliderKey::GooeySpread, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if id { "Lebar Sambungan" } else { "Bridge Softness" }, "", &format!("{:.0}px", app.config.motion.gooey_spread), SliderKey::GooeySpread, Self::slider_frac(SliderKey::GooeySpread, app), None, pal);
         *cy += 44.0;
-        self.draw_switch_row(r, px, *cy, pw, s.set_adaptive_morph(), s.set_adaptive_morph_desc(), app.config.adaptive_morph, SettingAction::ToggleAdaptiveMorph, Some(EffectTier::Zero), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, s.set_adaptive_morph(), s.set_adaptive_morph_desc(), app.config.adaptive_morph, SettingAction::ToggleAdaptiveMorph, Some(EffectTier::Zero), MiniFx::AdaptiveMorph, pal);
         *cy += 50.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Seret Notch untuk Pindah Posisi" } else { "Magnetic Drag-to-Reposition" }, if id { "Seret kapsul tertutup ke kiri/tengah/kanan untuk snap magnetis" } else { "Drag collapsed pill horizontally to snap Left/Center/Right" }, app.config.motion.drag_to_move, SettingAction::ToggleDragToMove, Some(EffectTier::Zero), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Seret Notch untuk Pindah Posisi" } else { "Magnetic Drag-to-Reposition" }, if id { "Seret kapsul tertutup ke kiri/tengah/kanan untuk snap magnetis" } else { "Drag collapsed pill horizontally to snap Left/Center/Right" }, app.config.motion.drag_to_move, SettingAction::ToggleDragToMove, Some(EffectTier::Zero), MiniFx::DragMove, pal);
         *cy += 46.0;
         self.draw_switch_row(r, px, *cy, pw, if id { "Kunci Posisi Notch" } else { "Lock Notch Position" }, "", app.config.motion.lock_position, SettingAction::ToggleLockPosition, None, pal);
         *cy += 44.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Zoom Ikon Tab ala Dock" } else { "Dock-Style Tab Magnification" }, if id { "Ikon tab atas membesar halus mengikuti jarak kursor" } else { "Top bar tab icons scale smoothly near the cursor" }, app.config.motion.dock_magnify_enabled, SettingAction::ToggleDockMagnify, Some(EffectTier::Zero), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Zoom Ikon Tab ala Dock" } else { "Dock-Style Tab Magnification" }, if id { "Ikon tab atas membesar halus mengikuti jarak kursor" } else { "Top bar tab icons scale smoothly near the cursor" }, app.config.motion.dock_magnify_enabled, SettingAction::ToggleDockMagnify, Some(EffectTier::Zero), MiniFx::DockZoom, pal);
         *cy += 46.0;
         self.draw_slider_row(r, px, *cy, pw, if id { "Skala Maksimum Dock" } else { "Dock Max Scale" }, "", &format!("{:.2}x", app.config.motion.dock_magnify_scale), SliderKey::DockScale, Self::slider_frac(SliderKey::DockScale, app), None, pal);
         *cy += 38.0;
@@ -2115,33 +2090,33 @@ impl SettingsView {
         *cy += 46.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if id { "Squash & Stretch" } else { "Velocity Squash & Stretch" }, if id { "Kapsul memipih/melar organik mengikuti kecepatan spring" } else { "Organic elasticity driven by live spring velocity" }, app.config.motion.squash_enabled, SettingAction::ToggleSquash, Some(EffectTier::Zero), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Efek Lentur Saat Membuka" } else { "Bouncy Stretch Effect" }, if id { "Kapsul sedikit melar halus saat berubah ukuran" } else { "Subtle elastic stretch while opening and closing" }, app.config.motion.squash_enabled, SettingAction::ToggleSquash, Some(EffectTier::Zero), MiniFx::Squash, pal);
         *cy += 48.0;
-        self.draw_slider_row(r, px, *cy, pw, if id { "Intensitas Squash" } else { "Squash Intensity" }, if id { "Seberapa elastis deformasi saat expand/collapse" } else { "Strength of velocity stretch deformation" }, &format!("{}%", (app.config.motion.squash_intensity * 100.0).round() as i32), SliderKey::SquashIntensity, Self::slider_frac(SliderKey::SquashIntensity, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if id { "Kekuatan Lentur" } else { "Stretch Strength" }, if id { "Seberapa kenyal gerakannya saat dibuka/ditutup" } else { "How elastic the open/close motion feels" }, &format!("{}%", (app.config.motion.squash_intensity * 100.0).round() as i32), SliderKey::SquashIntensity, Self::slider_frac(SliderKey::SquashIntensity, app), None, pal);
         *cy += 52.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if id { "Kilap Kaca Kursor" } else { "Cursor Specular Sheen" }, if id { "Pantulan cahaya kaca mengikuti gerakan mouse di atas Notch" } else { "Liquid Glass highlight tracking cursor over Notch" }, app.config.motion.specular_enabled, SettingAction::ToggleSpecular, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Kilap Kaca Ikut Mouse" } else { "Glass Shine Follows Mouse" }, if id { "Pantulan cahaya lembut mengikuti arah kursor" } else { "Soft light highlight moves smoothly with your cursor" }, app.config.motion.specular_enabled, SettingAction::ToggleSpecular, Some(EffectTier::Low), MiniFx::Specular, pal);
         *cy += 48.0;
-        self.draw_slider_row(r, px, *cy, pw, if id { "Kekuatan Kilap" } else { "Specular Strength" }, if id { "Kecerahan pantulan specular" } else { "Brightness of cursor specular sweep" }, &format!("{}%", (app.config.motion.specular_strength * 100.0).round() as i32), SliderKey::SpecularStrength, Self::slider_frac(SliderKey::SpecularStrength, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if id { "Terang Kilap Kaca" } else { "Shine Brightness" }, if id { "Atur kecerahan pantulan cahaya" } else { "Adjust brightness of the glass shine" }, &format!("{}%", (app.config.motion.specular_strength * 100.0).round() as i32), SliderKey::SpecularStrength, Self::slider_frac(SliderKey::SpecularStrength, app), None, pal);
         *cy += 52.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Micro-Parallax Isi Tab" } else { "Content Micro-Parallax" }, if id { "Pergeseran depth tipis pada isi kartu mengikuti kursor" } else { "Subtle depth shift on expanded tab contents" }, app.config.motion.parallax_enabled, SettingAction::ToggleParallax, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Efek Kedalaman Isi Tab" } else { "Subtle Depth Motion" }, if id { "Isi kartu bergeser tipis mengikuti gerakan mouse" } else { "Cards shift gently with cursor movement" }, app.config.motion.parallax_enabled, SettingAction::ToggleParallax, Some(EffectTier::Low), MiniFx::Parallax, pal);
         *cy += 48.0;
-        self.draw_slider_row(r, px, *cy, pw, if id { "Kekuatan Parallax" } else { "Parallax Tilt" }, if id { "Jarak geser maksimum dalam piksel" } else { "Maximum cursor parallax shift" }, &format!("{}%", (app.config.motion.parallax_strength * 100.0).round() as i32), SliderKey::ParallaxStrength, Self::slider_frac(SliderKey::ParallaxStrength, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if id { "Jarak Geser Kedalaman" } else { "Depth Shift Amount" }, if id { "Atur seberapa jauh isi kartu bergerak" } else { "How much cards move with the cursor" }, &format!("{}%", (app.config.motion.parallax_strength * 100.0).round() as i32), SliderKey::ParallaxStrength, Self::slider_frac(SliderKey::ParallaxStrength, app), None, pal);
         *cy += 52.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if id { "Gelombang Ripple saat Klik" } else { "Shockwave Ripple on Click" }, if id { "Riak radial dari titik klik tombol di Notch" } else { "Expanding radial wave from button clicks" }, app.config.motion.ripple_on_click, SettingAction::ToggleRippleClick, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Riak Gelombang Saat Klik" } else { "Click Ripple Wave" }, if id { "Munculkan lingkaran riak halus saat menekan tombol" } else { "Expanding ring effect when clicking buttons" }, app.config.motion.ripple_on_click, SettingAction::ToggleRippleClick, Some(EffectTier::Low), MiniFx::ClickRipple, pal);
         *cy += 48.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Gelombang Ripple saat Bass" } else { "Shockwave Ripple on Bass" }, if id { "Denyut ring halus otomatis mengikuti kick bass musik" } else { "Subtle ring wave on strong WASAPI bass kicks" }, app.config.motion.ripple_on_bass, SettingAction::ToggleRippleBass, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Riak Ikut Dentuman Bass" } else { "Bass Pulse Wave" }, if id { "Lingkaran halus muncul mengikuti bass musik" } else { "Gentle ring pulse matching music bass beats" }, app.config.motion.ripple_on_bass, SettingAction::ToggleRippleBass, Some(EffectTier::Low), MiniFx::BassRipple, pal);
         *cy += 48.0;
-        self.draw_slider_row(r, px, *cy, pw, if id { "Opasitas Ripple" } else { "Ripple Opacity" }, "", &format!("{}%", (app.config.motion.ripple_opacity * 100.0).round() as i32), SliderKey::RippleOpacity, Self::slider_frac(SliderKey::RippleOpacity, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if id { "Kepekatan Riak" } else { "Ripple Opacity" }, "", &format!("{}%", (app.config.motion.ripple_opacity * 100.0).round() as i32), SliderKey::RippleOpacity, Self::slider_frac(SliderKey::RippleOpacity, app), None, pal);
         *cy += 42.0;
-        self.draw_slider_row(r, px, *cy, pw, if id { "Radius Ripple" } else { "Ripple Radius" }, "", &format!("{}%", (app.config.motion.ripple_radius_pct * 100.0).round() as i32), SliderKey::RippleRadius, Self::slider_frac(SliderKey::RippleRadius, app), None, pal);
+        self.draw_slider_row(r, px, *cy, pw, if id { "Ukuran Riak" } else { "Ripple Size" }, "", &format!("{}%", (app.config.motion.ripple_radius_pct * 100.0).round() as i32), SliderKey::RippleRadius, Self::slider_frac(SliderKey::RippleRadius, app), None, pal);
         *cy += 46.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if id { "Ledakan Partikel / Konfeti" } else { "Milestone Particle Burst" }, if id { "Partikel vektor ringan tanpa aset untuk pencapaian harian" } else { "Zero-asset D2D particles on milestones" }, app.config.motion.particles_enabled, SettingAction::ToggleParticles, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Percikan Partikel & Konfeti" } else { "Celebration Particles" }, if id { "Efek perayaan ringan saat target harian selesai" } else { "Light celebration burst when completing goals" }, app.config.motion.particles_enabled, SettingAction::ToggleParticles, Some(EffectTier::Low), MiniFx::Particles, pal);
         *cy += 50.0;
         let evs = [
             ("Pomodoro", app.config.motion.particle_pomodoro, SettingAction::ToggleParticlePomodoro),
@@ -2166,66 +2141,37 @@ impl SettingsView {
     }
 
     fn render_media(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
-        let id = app.config.language == Language::Id;
         let s = app.s();
-        // Live Skin Preview Card
-        let prev_h = 104.0;
-        r.draw_card_surface(px, *cy, pw, prev_h, 13.0, pal, self.mouse_x, self.mouse_y, false);
+        let id = s.id;
+        let (demo_on, dt_t) = self.demo_phase();
         let accent = app.album_accent.unwrap_or(pal.accent);
-        match app.config.media.player_skin {
-            PlayerSkin::Vinyl => r.draw_vinyl_disc(app.cached_art_bmp.as_ref(), px + 48.0, *cy + 39.0, 29.0, 35.0, accent),
-            PlayerSkin::Cassette => r.draw_cassette_deck(px + 12.0, *cy + 14.0, 74.0, 50.0, 42.0, 0.42, 0.0, accent, pal.is_light),
-            PlayerSkin::HoloCd => r.draw_holo_cd(app.cached_art_bmp.as_ref(), px + 48.0, *cy + 39.0, 29.0, 35.0, accent),
-            PlayerSkin::Cover => {
-                r.fill_rounded_rect(px + 18.0, *cy + 10.0, 58.0, 58.0, 10.0, pal.accent_soft);
-                draw_icon(r, Icon::Music, px + 47.0, *cy + 39.0, 21.0, accent);
-            }
-        }
-        let sample_bands = [0.35, 0.65, 0.92, 0.58, 0.80, 0.48, 0.72, 0.60, 0.86, 0.44, 0.52, 0.30];
-        let vx = px + 104.0;
-        let vw = pw - 122.0;
-        match app.config.media.viz_expanded {
-            VisualizerMode::Off => { r.draw_text(if id { "Visualizer dimatikan" } else { "Visualizer Off" }, vx, *cy + 20.0, vw, 28.0, 11.2, FontWeight::Medium, TextAlign::Center, false, pal.text_muted); }
-            VisualizerMode::SoundJelly => r.draw_sound_jelly_viz(vx, *cy + 14.0, vw, 38.0, &sample_bands, accent),
-            VisualizerMode::MirroredWave => r.draw_mirrored_wave_viz(vx, *cy + 14.0, vw, 38.0, &sample_bands, accent),
-            VisualizerMode::AnalogVu => r.draw_analog_vu_viz(vx, *cy + 12.0, vw, 42.0, &sample_bands, accent, pal.is_light),
-            VisualizerMode::RadialHalo => r.draw_radial_halo_viz(px + 48.0, *cy + 39.0, 31.0, 7.0, &sample_bands, accent),
-            VisualizerMode::Bars => {
-                let step = vw / 12.0;
-                for (i, &b) in sample_bands.iter().enumerate() {
-                    let bh = 5.0 + b * 32.0;
-                    r.fill_rounded_rect(vx + i as f32 * step + 2.0, *cy + 52.0 - bh, step * 0.62, bh, 3.0, accent);
-                }
-            }
-        }
-        // Mini scrubber bar preview (Line vs Waveform)
-        let sy_bar = *cy + 62.0;
-        if app.config.media.scrubber_mode == ScrubberMode::Waveform {
-            r.draw_waveform_scrubber(
-                vx, sy_bar, vw, 14.0, 0.48, "xure-preview", 0.35, 0.0,
-                app.config.media.scrubber_animated_peaks, accent, pal.border, None, None, pal,
-            );
-        } else {
-            r.fill_rounded_rect(vx, sy_bar + 5.0, vw, 4.0, 2.0, pal.surface_hover);
-            r.fill_rounded_rect(vx, sy_bar + 5.0, vw * 0.48, 4.0, 2.0, accent);
-        }
-        // Compact media mode tags
-        let mcw = (pw - 36.0) / 4.0;
-        self.draw_preview_tag(r, px + 12.0, *cy + prev_h - 22.0, mcw, app.config.media.player_skin.label(id), true, pal);
-        self.draw_preview_tag(r, px + 12.0 + (mcw + 4.0), *cy + prev_h - 22.0, mcw, app.config.media.scrubber_mode.label(id), app.config.media.scrubber_mode == ScrubberMode::Waveform, pal);
-        self.draw_preview_tag(r, px + 12.0 + (mcw + 4.0) * 2.0, *cy + prev_h - 22.0, mcw, "Word-Pop", app.config.media.word_pop_enabled, pal);
-        self.draw_preview_tag(r, px + 12.0 + (mcw + 4.0) * 3.0, *cy + prev_h - 22.0, mcw, "Dual-Lang", app.config.media.dual_lang_lyrics, pal);
-        *cy += prev_h + 14.0;
+        let spin_deg = if demo_on { dt_t * 360.0 } else { 35.0 };
+        let reel_prog = if demo_on { (0.22 + dt_t * 0.65).clamp(0.0, 1.0) } else { 0.42 };
 
+        // Each Player Skin button carries its own live mini preview!
         self.draw_row_header(r, px, *cy, pw, if id { "Skin Pemutar Musik" } else { "Player Artwork Skin" }, if id { "Klik sampul di tab Media atau pilih langsung di sini" } else { "Click artwork in Media tab or pick here" }, Some(EffectTier::Zero), pal);
         *cy += 38.0;
         let sw = (pw - 18.0) / 4.0;
         for (i, sk) in PlayerSkin::ALL.iter().enumerate() {
-            let rect = RectF::new(px + i as f32 * (sw + 6.0), *cy, sw, 30.0);
-            self.draw_seg(r, rect, sk.label(id), app.config.media.player_skin == *sk, pal, true);
+            let rect = RectF::new(px + i as f32 * (sw + 6.0), *cy, sw, 68.0);
+            let active = app.config.media.player_skin == *sk;
+            let hov = self.content_clip.contains(self.mouse_x, self.mouse_y) && rect.contains(self.mouse_x, self.mouse_y);
+            r.fill_rounded_rect(rect.x, rect.y, rect.w, rect.h, 10.0, if active { pal.surface_active } else if hov { pal.surface_hover } else { pal.surface });
+            if active { r.stroke_rounded_rect(rect.x, rect.y, rect.w, rect.h, 10.0, 1.25, pal.accent); }
+            let scx = rect.x + rect.w * 0.5;
+            match sk {
+                PlayerSkin::Vinyl => r.draw_vinyl_disc(app.cached_art_bmp.as_ref(), scx, rect.y + 26.0, 16.0, if active { spin_deg } else { 20.0 }, accent),
+                PlayerSkin::Cassette => r.draw_cassette_deck(scx - 24.0, rect.y + 10.0, 48.0, 32.0, if active { spin_deg } else { 20.0 }, reel_prog, 0.0, accent, pal.is_light),
+                PlayerSkin::HoloCd => r.draw_holo_cd(app.cached_art_bmp.as_ref(), scx, rect.y + 26.0, 16.0, if active { spin_deg } else { 20.0 }, accent),
+                PlayerSkin::Cover => {
+                    r.fill_rounded_rect(scx - 15.0, rect.y + 11.0, 30.0, 30.0, 6.0, pal.accent_soft);
+                    draw_icon(r, Icon::Music, scx, rect.y + 26.0, 13.0, accent);
+                }
+            }
+            r.draw_text(sk.label(id), rect.x + 4.0, rect.y + 46.0, rect.w - 8.0, 18.0, 10.4, if active { FontWeight::SemiBold } else { FontWeight::Medium }, TextAlign::Center, false, if active { pal.text_primary } else { pal.text_secondary });
             self.hits.push(SettingHit { rect, action: SettingAction::SetPlayerSkin(*sk), scrollable: true });
         }
-        *cy += 42.0;
+        *cy += 80.0;
         self.draw_switch_row(r, px, *cy, pw, if id { "Getaran Bass pada Kaset" } else { "Cassette Bass Shake" }, if id { "Getar tipis mengikuti energi low-end lagu" } else { "Subtle vibration synced to low-end energy" }, app.config.media.cassette_bass_shake, SettingAction::ToggleCassetteShake, Some(EffectTier::Zero), pal);
         *cy += 50.0;
 
@@ -2243,12 +2189,41 @@ impl SettingsView {
         self.draw_row_header(r, px, *cy, pw, if id { "Visualizer Tab Media" } else { "Expanded Media Visualizer" }, if id { "Pilih Bars, Sound Jelly, Radial Halo, Wave, atau Analog VU" } else { "Pick Bars, Sound Jelly, Radial Halo, Wave, or Analog VU" }, Some(EffectTier::Low), pal);
         *cy += 38.0;
         let ew = (pw - 12.0) / 3.0;
+        let base_bands = [0.35, 0.65, 0.92, 0.58, 0.80, 0.48, 0.72, 0.60, 0.86, 0.44, 0.52, 0.30];
+        let mut live_bands = base_bands;
+        if demo_on {
+            for (i, b) in live_bands.iter_mut().enumerate() {
+                let w = (dt_t * std::f32::consts::TAU * 2.0 + i as f32 * 0.7).sin() * 0.5 + 0.5;
+                *b = (*b * 0.5 + w * 0.5).clamp(0.14, 1.0);
+            }
+        }
         for (i, v) in VisualizerMode::ALL.iter().enumerate() {
-            let rect = RectF::new(px + (i % 3) as f32 * (ew + 6.0), *cy + (i / 3) as f32 * 33.0, ew, 28.0);
-            self.draw_seg(r, rect, v.label(id), app.config.media.viz_expanded == *v, pal, true);
+            let rect = RectF::new(px + (i % 3) as f32 * (ew + 6.0), *cy + (i / 3) as f32 * 56.0, ew, 50.0);
+            let active = app.config.media.viz_expanded == *v;
+            let hov = self.content_clip.contains(self.mouse_x, self.mouse_y) && rect.contains(self.mouse_x, self.mouse_y);
+            r.fill_rounded_rect(rect.x, rect.y, rect.w, rect.h, 9.0, if active { pal.surface_active } else if hov { pal.surface_hover } else { pal.surface });
+            if active { r.stroke_rounded_rect(rect.x, rect.y, rect.w, rect.h, 9.0, 1.2, pal.accent); }
+            let vc = if active { accent } else { pal.text_muted };
+            let vx = rect.x + 14.0;
+            let vw = rect.w - 28.0;
+            match v {
+                VisualizerMode::Off => r.draw_line(vx + 10.0, rect.y + 18.0, vx + vw - 10.0, rect.y + 18.0, 1.5, vc),
+                VisualizerMode::SoundJelly => r.draw_sound_jelly_viz(vx, rect.y + 7.0, vw, 20.0, &live_bands, vc),
+                VisualizerMode::MirroredWave => r.draw_mirrored_wave_viz(vx, rect.y + 7.0, vw, 20.0, &live_bands, vc),
+                VisualizerMode::AnalogVu => r.draw_analog_vu_viz(vx + 12.0, rect.y + 6.0, vw - 24.0, 22.0, &live_bands, vc, pal.is_light),
+                VisualizerMode::RadialHalo => r.draw_radial_halo_viz(rect.x + rect.w * 0.5, rect.y + 17.0, 7.0, 4.0, &live_bands, vc),
+                VisualizerMode::Bars => {
+                    let step = vw / 8.0;
+                    for (k, &b) in live_bands.iter().take(8).enumerate() {
+                        let bh = 3.0 + b * 17.0;
+                        r.fill_rounded_rect(vx + k as f32 * step + 2.0, rect.y + 26.0 - bh, step * 0.58, bh, 1.5, vc);
+                    }
+                }
+            }
+            r.draw_text(v.label(id), rect.x + 4.0, rect.y + 29.0, rect.w - 8.0, 18.0, 10.0, if active { FontWeight::SemiBold } else { FontWeight::Medium }, TextAlign::Center, false, if active { pal.text_primary } else { pal.text_secondary });
             self.hits.push(SettingHit { rect, action: SettingAction::SetVizExpanded(*v), scrollable: true });
         }
-        *cy += 76.0;
+        *cy += 120.0;
 
         self.draw_slider_row(r, px, *cy, pw, if id { "Sensitivitas Spektrum" } else { "Spectrum Sensitivity" }, "", &format!("{:.1}x", app.config.media.viz_sensitivity), SliderKey::VizSensitivity, Self::slider_frac(SliderKey::VizSensitivity, app), None, pal);
         *cy += 42.0;
@@ -2256,7 +2231,7 @@ impl SettingsView {
         *cy += 48.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_row_header(r, px, *cy, pw - 166.0, if id { "Scrubber Timeline" } else { "Progress Scrubber" }, if id { "Pilih garis datar atau gelombang waveform per lagu" } else { "Choose flat line or per-track waveform peaks" }, Some(EffectTier::Low), pal);
+        self.draw_row_header(r, px, *cy, pw - 166.0, if id { "Tampilan Garis Lagu" } else { "Progress Bar Style" }, if id { "Pilih garis biasa atau bentuk gelombang suara" } else { "Choose a simple line or music waveform bar" }, Some(EffectTier::Low), pal);
         for (i, sm) in [ScrubberMode::Line, ScrubberMode::Waveform].iter().enumerate() {
             let rect = RectF::new(px + pw - 158.0 + i as f32 * 80.0, *cy + 8.0, 76.0, 28.0);
             self.draw_seg(r, rect, sm.label(id), app.config.media.scrubber_mode == *sm, pal, true);
@@ -2269,15 +2244,15 @@ impl SettingsView {
         *cy += 46.0;
         self.draw_switch_row(r, px, *cy, pw, s.set_auto_lyrics(), s.set_auto_lyrics_desc(), app.config.auto_lyrics, SettingAction::ToggleAutoLyrics, Some(EffectTier::Zero), pal);
         *cy += 48.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Kinetic Word-Pop Lirik" } else { "Kinetic Word-Pop Lyrics" }, if id { "Baris aktif membesar halus mengikuti energi vokal" } else { "Active lyric scales gently with vocal mid energy" }, app.config.media.word_pop_enabled, SettingAction::ToggleWordPop, Some(EffectTier::Zero), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Lirik Menonjol Saat Dinyanyikan" } else { "Pop Active Lyric Line" }, if id { "Baris lirik yang aktif membesar halus mengikuti suara lagu" } else { "Active lyric scales up gently with the vocals" }, app.config.media.word_pop_enabled, SettingAction::ToggleWordPop, Some(EffectTier::Zero), MiniFx::WordPop, pal);
         *cy += 44.0;
         self.draw_slider_row(r, px, *cy, pw, if id { "Skala Word-Pop" } else { "Word-Pop Scale" }, "", &format!("{:.2}x", app.config.media.word_pop_scale), SliderKey::WordPopScale, Self::slider_frac(SliderKey::WordPopScale, app), None, pal);
         *cy += 38.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Depth Fade Baris Tetangga" } else { "Depth Fade Neighbor Lines" }, "", app.config.media.depth_lyrics_enabled, SettingAction::ToggleDepthLyrics, None, pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Redupkan Baris Sebelum/Sesudah" } else { "Fade Neighbor Lyrics" }, "", app.config.media.depth_lyrics_enabled, SettingAction::ToggleDepthLyrics, None, MiniFx::DepthFade, pal);
         *cy += 42.0;
         self.draw_slider_row(r, px, *cy, pw, if id { "Offset Global Lirik" } else { "Global Lyrics Offset" }, "", &format!("{:+}ms", app.config.media.global_lyrics_offset_ms), SliderKey::GlobalLyricsOffset, Self::slider_frac(SliderKey::GlobalLyricsOffset, app), None, pal);
         *cy += 44.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Terjemahan Dual-Bahasa (Online)" } else { "Dual-Language Sub-Line (Online)" }, if id { "1× request/lagu di-cache lokal (max 50 lagu)" } else { "1× batch request/track cached locally (max 50 tracks)" }, app.config.media.dual_lang_lyrics, SettingAction::ToggleDualLang, Some(EffectTier::Low), pal);
+        self.draw_switch_row(r, px, *cy, pw, if id { "Terjemahan Lirik Otomatis (Online)" } else { "Auto-Translate Lyrics (Online)" }, if id { "Tampilkan arti lirik di bawah baris asli (disimpan di perangkat)" } else { "Shows translated line beneath lyrics (saved locally)" }, app.config.media.dual_lang_lyrics, SettingAction::ToggleDualLang, Some(EffectTier::Low), pal);
         *cy += 46.0;
         let langs = ["Indonesian", "English", "Japanese", "Korean", "Arabic", "Spanish"];
         let lw3 = (pw - 12.0) / 3.0;
@@ -2307,35 +2282,19 @@ impl SettingsView {
     fn render_mascot(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
         let s = app.s();
         let id = s.id;
-        // Dedicated live Xure Bot stage
-        let mh = 78.0;
+        // Dedicated live Xure Bot header (no Demo button)
+        let mh = 72.0;
         r.draw_card_surface(px, *cy, pw, mh, 13.0, pal, self.mouse_x, self.mouse_y, false);
-        app.mascot.render_integrated(r, px + 68.0, *cy + mh * 0.5, 16.0, 0.85, pal, app.config.bot_color, app.config.bot_eye_style, None);
+        app.mascot.render_integrated(r, px + 68.0, *cy + 36.0, 16.0, 0.85, pal, app.config.bot_color, app.config.bot_eye_style, None);
         let mx = px + 132.0;
-        let mw = pw - 146.0;
+        let mw = pw - 148.0;
         let lvl = app.data.mascot_level;
         let xp = app.data.mascot_xp;
         let xp_need = (lvl.max(1) * 100) as f32;
         let xp_frac = (xp as f32 / xp_need).clamp(0.0, 1.0);
-        r.draw_text(
-            &format!("Xure Bot · Lv {lvl} · {xp} XP"),
-            mx,
-            *cy + 12.0,
-            mw,
-            18.0,
-            11.4,
-            FontWeight::Bold,
-            TextAlign::Left,
-            false,
-            pal.text_primary,
-        );
-        r.fill_rounded_rect(mx, *cy + 33.0, mw, 6.0, 3.0, pal.surface_hover);
-        r.fill_rounded_rect(mx, *cy + 33.0, (mw * xp_frac).max(4.0), 6.0, 3.0, if app.config.mascot.xp_enabled { pal.accent } else { pal.text_muted });
-        let bw = (mw - 12.0) / 4.0;
-        self.draw_preview_tag(r, mx, *cy + 47.0, bw, if app.config.mascot.bongo_enabled { app.config.mascot.bongo_style.label(id) } else { "Bongo Off" }, app.config.mascot.bongo_enabled, pal);
-        self.draw_preview_tag(r, mx + (bw + 4.0), *cy + 47.0, bw, app.config.mascot.hat_override.label(id), app.config.mascot.hat_override != MascotHat::Auto, pal);
-        self.draw_preview_tag(r, mx + (bw + 4.0) * 2.0, *cy + 47.0, bw, "Drag-Feed", app.config.mascot.drag_feed_enabled, pal);
-        self.draw_preview_tag(r, mx + (bw + 4.0) * 3.0, *cy + 47.0, bw, "App Mood", app.config.mascot.app_mood_enabled, pal);
+        r.draw_text(&format!("Xure Bot · Lv {lvl} · {xp} XP"), mx, *cy + 14.0, mw, 18.0, 11.4, FontWeight::Bold, TextAlign::Left, false, pal.text_primary);
+        r.fill_rounded_rect(mx, *cy + 38.0, mw, 7.0, 3.5, pal.surface_hover);
+        r.fill_rounded_rect(mx, *cy + 38.0, (mw * xp_frac).max(6.0), 7.0, 3.5, if app.config.mascot.xp_enabled { pal.accent } else { pal.text_muted });
         *cy += mh + 12.0;
 
         self.draw_switch_row(r, px, *cy, pw, s.set_idle_eyes(), s.set_idle_eyes_desc(), app.config.idle_eyes, SettingAction::ToggleIdleEyes, Some(EffectTier::Zero), pal);
@@ -2371,7 +2330,7 @@ impl SettingsView {
         self.sep(r, px, *cy, pw, pal);
         let lvl = app.data.mascot_level;
         let xp = app.data.mascot_xp;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Bongo Cat Keystroke Rhythm (Nol Keylog)" } else { "Bongo Cat Keystroke Rhythm (Zero Keylog)" }, if id { "Hanya hitung ritme ketukan tanpa merekam tombol karakter" } else { "Counts pulse rhythm only — never logs key characters" }, app.config.mascot.bongo_enabled, SettingAction::ToggleBongo, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Maskot Ikut Mengetik (Aman)" } else { "Typing Reaction (Safe)" }, if id { "Maskot bergerak mengikuti irama ketikan tanpa menyimpan teks" } else { "Mascot reacts to typing rhythm without recording keys" }, app.config.mascot.bongo_enabled, SettingAction::ToggleBongo, Some(EffectTier::Low), MiniFx::BongoPaws, pal);
         *cy += 48.0;
         let bw3 = (pw - 12.0) / 3.0;
         for (i, bs) in BongoStyle::ALL.iter().enumerate() {
@@ -2404,7 +2363,7 @@ impl SettingsView {
         *cy += 38.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if id { "Drag-to-Feed Mulut Lapar" } else { "Drag-to-Feed Hungry Mouth" }, if id { "Maskot membuka mulut saat file diseret di atas Notch" } else { "Opens cute mouth while dragging files over Notch" }, app.config.mascot.drag_feed_enabled, SettingAction::ToggleDragFeed, Some(EffectTier::Zero), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Drag-to-Feed Mulut Lapar" } else { "Drag-to-Feed Hungry Mouth" }, if id { "Maskot membuka mulut saat file diseret di atas Notch" } else { "Opens cute mouth while dragging files over Notch" }, app.config.mascot.drag_feed_enabled, SettingAction::ToggleDragFeed, Some(EffectTier::Zero), MiniFx::DragFeed, pal);
         *cy += 46.0;
         self.draw_switch_row(r, px, *cy, pw, if id { "Peek-a-Boo saat Idle" } else { "Idle Peek-a-Boo" }, "", app.config.mascot.peek_a_boo_enabled, SettingAction::TogglePeekABoo, None, pal);
         *cy += 44.0;
@@ -2416,14 +2375,13 @@ impl SettingsView {
 
     fn render_live(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
         let id = app.config.language == Language::Id;
-        *cy += self.render_live_preview(r, app, pal, px, pw, *cy);
         // 1. AI Coding Agent Status (local JSON watcher — zero network!)
         let sim_btn = RectF::new(px + pw - 108.0, *cy + 6.0, 108.0, 26.0);
-        self.draw_row_header(r, px, *cy, pw - 118.0, if id { "AI Coding Agent Status (Lokal)" } else { "AI Coding Agent Status (Local)" }, if id { "Pantau agent-status.json di folder data (Claude/Cursor/Codex)" } else { "Watches local agent-status.json (zero network)" }, Some(EffectTier::Low), pal);
+        self.draw_row_header(r, px, *cy, pw - 118.0, if id { "Status Asisten AI Lokal" } else { "Local AI Assistant Status" }, if id { "Pantau status kerja AI dari file lokal (tanpa internet)" } else { "Watches local AI status file (no internet needed)" }, Some(EffectTier::Low), pal);
         self.draw_seg(r, sim_btn, if id { "Simulasi" } else { "Simulate" }, false, pal, true);
         self.hits.push(SettingHit { rect: sim_btn, action: SettingAction::SimulateAiApproval, scrollable: true });
         *cy += 44.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Aktifkan Watcher AI Agent" } else { "Enable AI Agent Watcher" }, "", app.config.live.ai_agent_enabled, SettingAction::ToggleAiAgent, None, pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Aktifkan Watcher AI Agent" } else { "Enable AI Agent Watcher" }, "", app.config.live.ai_agent_enabled, SettingAction::ToggleAiAgent, None, MiniFx::AiToast, pal);
         *cy += 42.0;
         self.draw_switch_row(r, px, *cy, pw, if id { "Auto-Expand saat Butuh Izin" } else { "Auto-Expand on Approval" }, "", app.config.live.ai_agent_auto_expand, SettingAction::ToggleAiAutoExpand, None, pal);
         *cy += 42.0;
@@ -2434,7 +2392,7 @@ impl SettingsView {
 
         // 2. Hardware / USB Plug-in HUD
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if id { "HUD Colok/Lepas USB & Hardware" } else { "USB / Hardware Plug-in HUD" }, if id { "Tampilkan kapsul animasi via WM_DEVICECHANGE" } else { "Animated toast on USB/peripheral arrival or removal" }, app.config.live.usb_hud_enabled, SettingAction::ToggleUsbHud, Some(EffectTier::Zero), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Notifikasi Saat USB / Alat Terpasang" } else { "USB & Device Plug-in Alert" }, if id { "Tampilkan pemberitahuan singkat saat colok atau lepas perangkat" } else { "Shows a quick toast when devices connect or unplug" }, app.config.live.usb_hud_enabled, SettingAction::ToggleUsbHud, Some(EffectTier::Zero), MiniFx::UsbPlug, pal);
         *cy += 46.0;
         self.draw_slider_row(r, px, *cy, pw, if id { "Durasi HUD Perangkat" } else { "HUD Duration" }, "", &format!("{}s", app.config.live.usb_hud_duration_secs), SliderKey::UsbHudDuration, Self::slider_frac(SliderKey::UsbHudDuration, app), None, pal);
         *cy += 44.0;
@@ -2469,7 +2427,7 @@ impl SettingsView {
         self.draw_seg(r, eb_btn, if id { "Uji Sekarang" } else { "Test Now" }, false, pal, true);
         self.hits.push(SettingHit { rect: eb_btn, action: SettingAction::TestEyeBreakNow, scrollable: true });
         *cy += 44.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Aktifkan Pengingat Eye-Break" } else { "Enable Eye-Break Timer" }, "", app.config.live.eye_break_enabled, SettingAction::ToggleEyeBreak, None, pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Aktifkan Pengingat Eye-Break" } else { "Enable Eye-Break Timer" }, "", app.config.live.eye_break_enabled, SettingAction::ToggleEyeBreak, None, MiniFx::EyeBreakRing, pal);
         *cy += 42.0;
         self.draw_switch_row(r, px, *cy, pw, if id { "Pola Napas 4-7-8 (Off = 4-4-4)" } else { "4-7-8 Breath Cadence (Off = 4-4-4)" }, "", app.config.live.eye_break_478, SettingAction::ToggleEyeBreak478, None, pal);
         *cy += 42.0;
@@ -2496,7 +2454,7 @@ impl SettingsView {
         *cy += 44.0;
         self.draw_switch_row(r, px, *cy, pw, if id { "Aktifkan Mirror Notifikasi" } else { "Enable Notification Mirror" }, "", app.config.live.notif_mirror_enabled, SettingAction::ToggleNotifMirror, None, pal);
         *cy += 42.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Sembunyikan Isi Pesan (Privasi)" } else { "Hide Message Body (Privacy)" }, "", app.config.live.notif_hide_body, SettingAction::ToggleNotifHideBody, None, pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Sembunyikan Isi Pesan (Privasi)" } else { "Hide Message Body (Privacy)" }, "", app.config.live.notif_hide_body, SettingAction::ToggleNotifHideBody, None, MiniFx::NotifHide, pal);
         *cy += 42.0;
         self.draw_slider_row(r, px, *cy, pw, if id { "Durasi Notifikasi" } else { "Notification Duration" }, "", &format!("{}s", app.config.live.notif_duration_secs), SliderKey::NotifDuration, Self::slider_frac(SliderKey::NotifDuration, app), None, pal);
         *cy += 44.0;
@@ -2515,7 +2473,6 @@ impl SettingsView {
     fn render_tools(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
         let s = app.s();
         let id = s.id;
-        *cy += self.render_tools_preview(r, app, pal, px, pw, *cy);
         self.draw_row_header(r, px, *cy, pw - 140.0, s.set_open_mode(), s.set_open_mode_desc(), None, pal);
         let m_hover = RectF::new(px + pw - 134.0, *cy + 6.0, 64.0, 28.0);
         let m_click = RectF::new(px + pw - 66.0, *cy + 6.0, 64.0, 28.0);
@@ -2526,18 +2483,29 @@ impl SettingsView {
         *cy += 54.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_row_header(r, px, *cy, pw - 186.0, s.set_notch_pos(), s.set_notch_pos_desc(), None, pal);
+        self.draw_row_header(r, px, *cy, pw - 226.0, s.set_notch_pos(), s.set_notch_pos_desc(), None, pal);
         let pos_opts = [(NotchPosition::Left, s.pos_left()), (NotchPosition::Center, s.pos_center()), (NotchPosition::Right, s.pos_right())];
-        let px0 = px + pw - 178.0;
+        let px0 = px + pw - 216.0;
         for (i, (pos, lbl)) in pos_opts.iter().enumerate() {
-            let rect = RectF::new(px0 + (i as f32) * 60.0, *cy + 8.0, 56.0, 28.0);
-            self.draw_seg(r, rect, lbl, app.config.notch_position == *pos, pal, true);
+            let rect = RectF::new(px0 + (i as f32) * 74.0, *cy + 2.0, 68.0, 42.0);
+            let active = app.config.notch_position == *pos;
+            let hov = self.content_clip.contains(self.mouse_x, self.mouse_y) && rect.contains(self.mouse_x, self.mouse_y);
+            r.fill_rounded_rect(rect.x, rect.y, rect.w, rect.h, 8.5, if active { pal.surface_active } else if hov { pal.surface_hover } else { pal.surface });
+            if active { r.stroke_rounded_rect(rect.x, rect.y, rect.w, rect.h, 8.5, 1.15, pal.accent); }
+            r.fill_rounded_rect(rect.x + 8.0, rect.y + 7.0, rect.w - 16.0, 12.0, 3.0, rgba(255, 255, 255, 0.12));
+            let dot_x = match pos {
+                NotchPosition::Left => rect.x + 11.0,
+                NotchPosition::Center => rect.x + rect.w * 0.5 - 9.0,
+                NotchPosition::Right => rect.x + rect.w - 29.0,
+            };
+            r.fill_rounded_rect(dot_x, rect.y + 9.0, 18.0, 7.0, 3.5, if active { pal.accent } else { pal.text_muted });
+            r.draw_text(lbl, rect.x + 4.0, rect.y + 22.0, rect.w - 8.0, 18.0, 9.8, if active { FontWeight::SemiBold } else { FontWeight::Medium }, TextAlign::Center, false, if active { pal.text_primary } else { pal.text_secondary });
             self.hits.push(SettingHit { rect, action: SettingAction::SetNotchPosition(*pos), scrollable: true });
         }
-        *cy += 54.0;
+        *cy += 58.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, s.set_auto_hide_strip(), s.set_auto_hide_strip_desc(), app.config.auto_hide_strip, SettingAction::ToggleAutoHideStrip, Some(EffectTier::Zero), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, s.set_auto_hide_strip(), s.set_auto_hide_strip_desc(), app.config.auto_hide_strip, SettingAction::ToggleAutoHideStrip, Some(EffectTier::Zero), MiniFx::AutoHideStrip, pal);
         *cy += 54.0;
 
         self.sep(r, px, *cy, pw, pal);
@@ -2566,11 +2534,11 @@ impl SettingsView {
 
         self.sep(r, px, *cy, pw, pal);
         let mk_btn = RectF::new(px + pw - 96.0, *cy + 6.0, 96.0, 26.0);
-        self.draw_row_header(r, px, *cy, pw - 106.0, if id { "Suara Keyboard Mekanikal (Offline)" } else { "Mechanical Keyboard Synth (Offline)" }, if id { "Synth waveOut ala Klack (nol aset WAV, nol keylog)" } else { "Klack-style waveOut synth (zero assets, zero keylog)" }, Some(EffectTier::Low), pal);
+        self.draw_row_header(r, px, *cy, pw - 106.0, if id { "Suara Keyboard Mekanikal" } else { "Mechanical Keyboard Sounds" }, if id { "Efek suara ketikan langsung tanpa file tambahan (aman, tanpa rekam teks)" } else { "Built-in typing sound effects (safe, never records keys)" }, Some(EffectTier::Low), pal);
         self.draw_seg(r, mk_btn, if id { "Tes Klik" } else { "Test Click" }, false, pal, true);
         self.hits.push(SettingHit { rect: mk_btn, action: SettingAction::TestMechClick, scrollable: true });
         *cy += 44.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Aktifkan Suara Keyboard" } else { "Enable Mech Sound" }, "", app.config.tools.mech_sound_enabled, SettingAction::ToggleMechSound, None, pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Aktifkan Suara Keyboard" } else { "Enable Mech Sound" }, "", app.config.tools.mech_sound_enabled, SettingAction::ToggleMechSound, None, MiniFx::MechKey, pal);
         *cy += 44.0;
         let m_w = (pw - 18.0) / 4.0;
         for (i, mp) in MechProfile::ALL.iter().enumerate() {
@@ -2595,7 +2563,7 @@ impl SettingsView {
         *cy += 46.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if id { "Keystroke Presenter OSD (Opt-In)" } else { "Keystroke Presenter OSD (Opt-In)" }, if id { "Tampilkan shortcut yang ditekan untuk demo/rekam layar" } else { "Display live shortcuts for demos/recordings" }, app.config.tools.keystroke_osd_enabled, SettingAction::ToggleKeystrokeOsd, Some(EffectTier::Low), pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, if id { "Tampilkan Tombol di Layar (Opsional)" } else { "Show Keys on Screen (Optional)" }, if id { "Tampilkan tombol/shortcut saat presentasi atau rekam layar" } else { "Shows pressed shortcuts for demos or screen recordings" }, app.config.tools.keystroke_osd_enabled, SettingAction::ToggleKeystrokeOsd, Some(EffectTier::Low), MiniFx::KeyOsd, pal);
         *cy += 46.0;
         let half = (pw - 6.0) * 0.5;
         for (i, m) in [OsdMode::ShortcutsOnly, OsdMode::AllKeys].iter().enumerate() {
@@ -2616,7 +2584,7 @@ impl SettingsView {
         *cy += 44.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if id { "Rasio Kontras WCAG & Harmoni di Loupe" } else { "WCAG Contrast & Harmonies in Loupe" }, "", app.config.tools.loupe_wcag_enabled, SettingAction::ToggleLoupeWcag, Some(EffectTier::Zero), pal);
+        self.draw_switch_row(r, px, *cy, pw, if id { "Cek Kontras & Warna Serasi" } else { "Contrast & Matching Colors" }, if id { "Munculkan info keterbacaan & padanan warna di Color Picker" } else { "Shows readability score & matching palettes in Color Picker" }, app.config.tools.loupe_wcag_enabled, SettingAction::ToggleLoupeWcag, Some(EffectTier::Zero), pal);
         *cy += 42.0;
         for (i, h) in HarmonyMode::ALL.iter().enumerate() {
             let rect = RectF::new(px + i as f32 * (m_w + 6.0), *cy, m_w, 26.0);
@@ -2717,16 +2685,15 @@ impl SettingsView {
     fn render_shortcuts(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
         let s = app.s();
         let id = s.id;
-        *cy += self.render_shortcuts_preview(r, app, pal, px, pw, *cy);
-        // Performance Guard & Boss-Key Privacy Mask
-        self.draw_switch_row(r, px, *cy, pw, if id { "Auto-Throttle saat Battery Saver" } else { "Auto-Throttle on Battery Saver" }, if id { "Turunkan partikel & efek berat otomatis saat baterai hemat" } else { "Pause heavy particles & effects on Windows Battery Saver" }, app.config.privacy.auto_throttle_battery, SettingAction::ToggleThrottleBattery, Some(EffectTier::Zero), pal);
+        // Performance Guard & Privacy Mode
+        self.draw_switch_row(r, px, *cy, pw, if id { "Hemat Efek Saat Baterai Hemat" } else { "Save Power on Battery Saver" }, if id { "Kurangi efek berat otomatis saat mode hemat baterai aktif" } else { "Lightens heavy effects automatically on Battery Saver" }, app.config.privacy.auto_throttle_battery, SettingAction::ToggleThrottleBattery, Some(EffectTier::Zero), pal);
         *cy += 50.0;
-        self.draw_switch_row(r, px, *cy, pw, if id { "Auto-Throttle saat Fullscreen" } else { "Auto-Throttle in Fullscreen" }, if id { "Hentikan efek dekoratif saat bermain game/nonton" } else { "Pause decorative FX when fullscreen app is active" }, app.config.privacy.auto_throttle_fullscreen, SettingAction::ToggleThrottleFullscreen, Some(EffectTier::Zero), pal);
+        self.draw_switch_row(r, px, *cy, pw, if id { "Hemat Efek Saat Layar Penuh" } else { "Save Power in Fullscreen" }, if id { "Jeda efek hiasan saat bermain game atau menonton video" } else { "Pauses decorative effects while gaming or watching videos" }, app.config.privacy.auto_throttle_fullscreen, SettingAction::ToggleThrottleFullscreen, Some(EffectTier::Zero), pal);
         *cy += 52.0;
 
         self.sep(r, px, *cy, pw, pal);
         let test_p = RectF::new(px + pw - 112.0, *cy + 8.0, 112.0, 26.0);
-        self.draw_row_header(r, px, *cy, pw - 122.0, if id { "Boss-Key Mode Privasi" } else { "Boss-Key Privacy Mask" }, if id { "Tekan Ctrl+Alt+H untuk menyembunyikan data saat share screen" } else { "Press Ctrl+Alt+H to mask sensitive data while sharing" }, None, pal);
+        self.draw_row_header(r, px, *cy, pw - 122.0, if id { "Mode Privasi (Sembunyikan Data)" } else { "Privacy Mode (Hide Data)" }, if id { "Tekan Ctrl+Alt+H untuk sembunyikan info pribadi saat berbagi layar" } else { "Press Ctrl+Alt+H to hide personal info while screen sharing" }, None, pal);
         self.draw_seg(r, test_p, if app.privacy_masked { if id { "Matikan" } else { "Turn Off" } } else if id { "Tes Privasi" } else { "Test Mask" }, app.privacy_masked, pal, true);
         self.hits.push(SettingHit { rect: test_p, action: SettingAction::TestPrivacy, scrollable: true });
         *cy += 48.0;
@@ -2738,16 +2705,22 @@ impl SettingsView {
         ];
         let mw = (pw - 18.0) / 4.0;
         for (i, (lbl, on, act)) in masks.into_iter().enumerate() {
-            let rect = RectF::new(px + i as f32 * (mw + 6.0), *cy, mw, 28.0);
-            self.draw_seg(r, rect, lbl, on, pal, true);
+            let rect = RectF::new(px + i as f32 * (mw + 6.0), *cy, mw, 36.0);
+            let active = on;
+            let hov = self.content_clip.contains(self.mouse_x, self.mouse_y) && rect.contains(self.mouse_x, self.mouse_y);
+            r.fill_rounded_rect(rect.x, rect.y, rect.w, rect.h, 8.5, if active { pal.surface_active } else if hov { pal.surface_hover } else { pal.surface });
+            if active { r.stroke_rounded_rect(rect.x, rect.y, rect.w, rect.h, 8.5, 1.15, if app.privacy_masked { pal.warning } else { pal.accent }); }
+            let sub = if active && app.privacy_masked { "••••••" } else if active { if id { "Disamarkan" } else { "Masked" } } else if id { "Terlihat" } else { "Visible" };
+            r.draw_text(lbl, rect.x + 4.0, rect.y + 3.0, rect.w - 8.0, 16.0, 10.2, FontWeight::SemiBold, TextAlign::Center, false, if active { pal.text_primary } else { pal.text_secondary });
+            r.draw_text(sub, rect.x + 4.0, rect.y + 18.0, rect.w - 8.0, 14.0, 8.2, FontWeight::Medium, TextAlign::Center, false, if active && app.privacy_masked { pal.warning } else { pal.text_muted });
             self.hits.push(SettingHit { rect, action: act, scrollable: true });
         }
-        *cy += 42.0;
+        *cy += 48.0;
 
         self.sep(r, px, *cy, pw, pal);
-        self.draw_switch_row(r, px, *cy, pw, if id { "Aktifkan Hotkey Boss-Key" } else { "Enable Boss-Key Hotkey" }, "", app.config.privacy.boss_key_enabled, SettingAction::ToggleBossKeyEnabled, None, pal);
+        self.draw_switch_row(r, px, *cy, pw, if id { "Aktifkan Pintasan Mode Privasi" } else { "Enable Privacy Shortcut" }, "", app.config.privacy.boss_key_enabled, SettingAction::ToggleBossKeyEnabled, None, pal);
         *cy += 44.0;
-        self.draw_switch_row(r, px, *cy, pw, s.set_fullscreen_hide(), s.set_fullscreen_hide_desc(), app.config.fullscreen_auto_hide, SettingAction::ToggleFullscreenHide, None, pal);
+        self.draw_switch_row_fx(r, px, *cy, pw, s.set_fullscreen_hide(), s.set_fullscreen_hide_desc(), app.config.fullscreen_auto_hide, SettingAction::ToggleFullscreenHide, None, MiniFx::FsHide, pal);
         *cy += 50.0;
         self.draw_switch_row(r, px, *cy, pw, s.set_follow_monitor(), s.set_follow_monitor_desc(), app.config.follow_active_monitor, SettingAction::ToggleFollowMonitor, None, pal);
         *cy += 50.0;
@@ -2764,7 +2737,7 @@ impl SettingsView {
                 ("Smart OCR Offline", "Ctrl + Alt + O"),
                 ("Tangkapan Layar (P = Tempel)", "Ctrl + Alt + S"),
                 ("Color Picker Loupe", "Ctrl + Alt + C"),
-                ("Boss-Key Mode Privasi", "Ctrl + Alt + H"),
+                ("Mode Privasi (Sembunyikan Data)", "Ctrl + Alt + H"),
             ]
         } else {
             [
@@ -2792,7 +2765,7 @@ impl SettingsView {
         let id = app.config.language == Language::Id;
         let catalog: &[(&str, &str, SettingsSection)] = &[
             ("tema theme glass opacity opasitas silhouette notch crt matte paper nothing stealth dot matrix refraction lens ambilight circadian weather hujan salju", "Tampilan / Appearance", SettingsSection::Appearance),
-            ("accent warna aurora rim iridescent audio border ukuran size bahasa language", "Tampilan / Appearance", SettingsSection::Appearance),
+            ("accent warna aurora rim iridescent audio border ukuran size bahasa language indo indonesia inggris english", "Tampilan / Appearance", SettingsSection::Appearance),
             ("animasi motion gooey metaball squash stretch specular kilap parallax ripple gelombang partikel konfeti spring reduce drag dock zoom", "Animasi & Efek / Motion", SettingsSection::Motion),
             ("kaset cassette vinyl holo cd cover visualizer jelly halo wave vu scrubber waveform lirik lyrics translate terjemah ambient mixer api angin jangkrik", "Musik & Audio / Media", SettingsSection::Media),
             ("maskot bot mata eyes warna color aksesoris accessories bongo cat wpm xp level topi hat drag feed peek mood coding call malam nightcap", "Maskot Bot / Mascot", SettingsSection::Mascot),

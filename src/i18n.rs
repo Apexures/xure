@@ -446,15 +446,15 @@ impl Strings {
     }
 
     // Settings v2 (8 sections)
-    pub fn sec_motion(&self) -> &'static str { if self.id { "Animasi & Efek" } else { "Motion & FX" } }
-    pub fn sec_media(&self) -> &'static str { if self.id { "Musik & Audio" } else { "Media & Audio" } }
+    pub fn sec_motion(&self) -> &'static str { if self.id { "Animasi & Efek" } else { "Animations" } }
+    pub fn sec_media(&self) -> &'static str { if self.id { "Musik & Audio" } else { "Music & Audio" } }
     pub fn sec_mascot(&self) -> &'static str { if self.id { "Maskot Bot" } else { "Mascot Bot" } }
-    pub fn sec_live(&self) -> &'static str { if self.id { "Live & Sistem" } else { "Live & OS" } }
-    pub fn sec_tools(&self) -> &'static str { if self.id { "Alat & Layout" } else { "Tools & Layout" } }
-    pub fn sec_profiles(&self) -> &'static str { if self.id { "Profil & Lokasi" } else { "Profiles & City" } }
+    pub fn sec_live(&self) -> &'static str { if self.id { "Info Langsung" } else { "Live Updates" } }
+    pub fn sec_tools(&self) -> &'static str { if self.id { "Alat & Posisi" } else { "Tools & Layout" } }
+    pub fn sec_profiles(&self) -> &'static str { if self.id { "Profil & Kota" } else { "Profiles & City" } }
     pub fn settings_search_ph(&self) -> &'static str {
-        if self.id { "Cari pengaturan (mis. kaset, ripple, privasi)..." }
-        else { "Search settings (e.g. cassette, ripple, privacy)..." }
+        if self.id { "Cari pengaturan (mis. bahasa, musik, warna)..." }
+        else { "Search settings (e.g. language, music, theme)..." }
     }
     pub fn reset_section_btn(&self) -> &'static str { if self.id { "Reset Bagian" } else { "Reset Section" } }
     pub fn reset_all_btn(&self) -> &'static str { if self.id { "Reset Semua" } else { "Reset All" } }

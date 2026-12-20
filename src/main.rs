@@ -1136,6 +1136,7 @@ impl AppHost {
 
     fn needs_vsync_loop(&self) -> bool {
         self.app.needs_vsync_frames()
+            || (!self.settings_hwnd.0.is_null() && self.settings.is_animating())
     }
 
     fn on_vsync_frame(&mut self) {
@@ -1329,9 +1330,13 @@ impl AppHost {
             self.render_notch_synced(allow_vsync);
             vsynced = allow_vsync;
         }
+        let settings_anim = !self.settings_hwnd.0.is_null() && self.settings.is_animating();
+        if settings_anim {
+            self.render_settings();
+        }
         // Safety cap so VSync loop never spins if no surface needed a redraw
         if allow_vsync && !vsynced {
-            std::thread::sleep(std::time::Duration::from_millis(8));
+            std::thread::sleep(std::time::Duration::from_millis(if settings_anim { 16 } else { 8 }));
         }
 
         let animating = self.app.needs_vsync_frames();
@@ -2179,48 +2184,56 @@ fn render_visual_qa_previews(host: &mut AppHost, out_dir: &str) {
     let sx = (mon_w as i32 - sw) / 2;
     let sy = (mon_h as i32 - sh) / 2;
     host.settings.section = crate::ui::settings::SettingsSection::Appearance;
+    host.settings.set_demo_elapsed(0.65);
     host.render_settings();
     host.render_settings();
     if let Some(ref sr) = host.settings_renderer {
         save_composited(sr, sx, sy, "qa_settings_appearance.png");
     }
     host.settings.section = crate::ui::settings::SettingsSection::Motion;
+    host.settings.set_demo_elapsed(0.75);
     host.render_settings();
     host.render_settings();
     if let Some(ref sr) = host.settings_renderer {
         save_composited(sr, sx, sy, "qa_settings_motion.png");
     }
     host.settings.section = crate::ui::settings::SettingsSection::Media;
+    host.settings.set_demo_elapsed(0.80);
     host.render_settings();
     host.render_settings();
     if let Some(ref sr) = host.settings_renderer {
         save_composited(sr, sx, sy, "qa_settings_media.png");
     }
     host.settings.section = crate::ui::settings::SettingsSection::Mascot;
+    host.settings.set_demo_elapsed(0.70);
     host.render_settings();
     host.render_settings();
     if let Some(ref sr) = host.settings_renderer {
         save_composited(sr, sx, sy, "qa_settings_mascot.png");
     }
     host.settings.section = crate::ui::settings::SettingsSection::Live;
+    host.settings.set_demo_elapsed(0.75);
     host.render_settings();
     host.render_settings();
     if let Some(ref sr) = host.settings_renderer {
         save_composited(sr, sx, sy, "qa_settings_live.png");
     }
     host.settings.section = crate::ui::settings::SettingsSection::Tools;
+    host.settings.set_demo_elapsed(0.75);
     host.render_settings();
     host.render_settings();
     if let Some(ref sr) = host.settings_renderer {
         save_composited(sr, sx, sy, "qa_settings_tools.png");
     }
     host.settings.section = crate::ui::settings::SettingsSection::Profiles;
+    host.settings.set_demo_elapsed(0.70);
     host.render_settings();
     host.render_settings();
     if let Some(ref sr) = host.settings_renderer {
         save_composited(sr, sx, sy, "qa_settings_profiles.png");
     }
     host.settings.section = crate::ui::settings::SettingsSection::Shortcuts;
+    host.settings.set_demo_elapsed(0.95);
     host.render_settings();
     host.render_settings();
     if let Some(ref sr) = host.settings_renderer {
