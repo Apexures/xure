@@ -11,6 +11,7 @@ use crate::i18n::Strings;
 use crate::icons::{draw_icon, Icon};
 use crate::physics::SpringPreset;
 use crate::render::{D2DRenderer, FontWeight, TextAlign};
+use crate::services::astro::LocalDateTime;
 use crate::system::clipboard::open_path_in_shell;
 use crate::theme::{
     rgba, AccentColor, BackdropMode, BongoStyle, BotColor, BotEyeStyle, CollapsedSlot, EffectTier,
@@ -148,6 +149,7 @@ pub enum SliderKey {
 #[derive(Debug, Clone)]
 enum SettingAction {
     CloseWindow,
+    QuitApp,
     FocusSearch,
     ClearSearch,
     SelectSection(SettingsSection),
@@ -299,6 +301,7 @@ pub struct SettingsView {
     content_clip: RectF,
     hits: Vec<SettingHit>,
     pub close_requested: bool,
+    pub quit_requested: bool,
 }
 
 impl SettingsView {
@@ -317,6 +320,7 @@ impl SettingsView {
             content_clip: RectF::new(0.0, 0.0, SETTINGS_W as f32, SETTINGS_H as f32),
             hits: Vec::with_capacity(96),
             close_requested: false,
+            quit_requested: false,
         }
     }
 
@@ -533,6 +537,9 @@ impl SettingsView {
         match action {
             SettingAction::CloseWindow => {
                 self.close_requested = true;
+            }
+            SettingAction::QuitApp => {
+                self.quit_requested = true;
             }
             SettingAction::FocusSearch => {
                 self.search_focused = true;
@@ -1168,7 +1175,7 @@ impl SettingsView {
 
         r.draw_text("Xure", wx + 18.0, wy + 44.0, 90.0, 26.0, 19.0, FontWeight::Bold, TextAlign::Left, false, pal.text_primary);
         r.draw_text(
-            "v2.0",
+            "v1.0",
             wx + 112.0,
             wy + 50.0,
             62.0,
@@ -1208,11 +1215,41 @@ impl SettingsView {
             sy += 40.0;
         }
 
-        // Active Profile & Power Guard chip at bottom of sidebar
-        let prof_y = wy + wh - 66.0;
+        // Active Profile chip, Quit App button & Power Guard hint at bottom of sidebar
+        let prof_y = wy + wh - 98.0;
         r.fill_rounded_rect(wx + 12.0, prof_y, side_w - 24.0, 24.0, 7.0, pal.surface_active);
         let prof_lbl = format!("{} · {}", if s.id { "Profil" } else { "Profile" }, app.config.active_profile);
         r.draw_text(&prof_lbl, wx + 20.0, prof_y, side_w - 40.0, 24.0, 10.2, FontWeight::SemiBold, TextAlign::Left, false, pal.text_primary);
+
+        let quit_rect = RectF::new(wx + 12.0, wy + wh - 66.0, side_w - 24.0, 28.0);
+        let quit_hov = quit_rect.contains(self.mouse_x, self.mouse_y);
+        let quit_bg = if quit_hov { rgba(255, 69, 58, 0.30) } else { rgba(255, 69, 58, 0.18) };
+        let quit_fg = if pal.is_light { rgba(196, 36, 28, 1.0) } else { rgba(255, 138, 130, 1.0) };
+        r.fill_rounded_rect(quit_rect.x, quit_rect.y, quit_rect.w, quit_rect.h, 8.0, quit_bg);
+        r.stroke_rounded_rect(
+            quit_rect.x,
+            quit_rect.y,
+            quit_rect.w,
+            quit_rect.h,
+            8.0,
+            1.0,
+            if quit_hov { rgba(255, 69, 58, 0.62) } else { rgba(255, 69, 58, 0.34) },
+        );
+        draw_icon(r, Icon::Close, quit_rect.x + 16.0, quit_rect.y + 14.0, 10.0, quit_fg);
+        r.draw_text(
+            if s.id { "Keluar Xure" } else { "Quit Xure" },
+            quit_rect.x + 28.0,
+            quit_rect.y,
+            quit_rect.w - 36.0,
+            quit_rect.h,
+            11.0,
+            FontWeight::SemiBold,
+            TextAlign::Left,
+            false,
+            quit_fg,
+        );
+        self.hits.push(SettingHit { rect: quit_rect, action: SettingAction::QuitApp, scrollable: false });
+
         let guard_txt = if app.perf_throttled {
             if s.id { "Hemat Daya Aktif" } else { "Perf Guard Throttled" }
         } else {
@@ -1221,10 +1258,10 @@ impl SettingsView {
         r.draw_text(
             if !s.id && !app.perf_throttled { "Ctrl+F Search · Esc Close" } else { guard_txt },
             wx + 14.0,
-            wy + wh - 34.0,
+            wy + wh - 30.0,
             side_w - 28.0,
-            22.0,
-            9.6,
+            20.0,
+            9.5,
             FontWeight::Regular,
             TextAlign::Left,
             false,
@@ -1433,11 +1470,41 @@ impl SettingsView {
                 rgba(245, 248, 255, 0.92),
             );
         }
+        let mut fx_tags: Vec<&str> = Vec::new();
+        if app.config.appearance.audio_rim_enabled {
+            fx_tags.push(if s.id { "Audio Rim" } else { "Audio Rim" });
+        }
+        if app.config.appearance.circadian_enabled {
+            fx_tags.push("Circadian");
+        }
+        if app.config.appearance.weather_fx_enabled {
+            fx_tags.push(if s.id { "Cuaca" } else { "Weather" });
+        }
+        if app.config.appearance.ambilight_enabled {
+            fx_tags.push("Ambilight");
+        }
+        let left_lbl = if fx_tags.is_empty() {
+            if s.id { "Pratinjau Live".to_string() } else { "Live Preview".to_string() }
+        } else {
+            format!("{} · {}", if s.id { "Live" } else { "Live" }, fx_tags.join(" · "))
+        };
         r.draw_text(
-            app.config.theme.label(s),
+            &left_lbl,
             px + 12.0,
             y + stage_h - 19.0,
-            pw - 24.0,
+            pw * 0.62,
+            15.0,
+            9.4,
+            FontWeight::Medium,
+            TextAlign::Left,
+            false,
+            pal.text_muted,
+        );
+        r.draw_text(
+            app.config.theme.label(s),
+            px + pw * 0.62,
+            y + stage_h - 19.0,
+            pw * 0.38 - 12.0,
             15.0,
             9.8,
             FontWeight::Medium,
@@ -1446,6 +1513,359 @@ impl SettingsView {
             pal.text_muted,
         );
         stage_h + 12.0
+    }
+
+    fn draw_preview_tag(&self, r: &D2DRenderer, x: f32, y: f32, w: f32, label: &str, active: bool, pal: &Palette) {
+        let bg = if active {
+            if pal.is_light { pal.surface_active } else { rgba(18, 24, 34, 0.68) }
+        } else {
+            pal.surface
+        };
+        r.fill_rounded_rect(x, y, w, 17.0, 5.0, bg);
+        if active {
+            r.stroke_rounded_rect(x, y, w, 17.0, 5.0, 1.0, pal.accent);
+        }
+        r.draw_text(
+            label,
+            x + 2.0,
+            y,
+            w - 4.0,
+            17.0,
+            8.6,
+            if active { FontWeight::SemiBold } else { FontWeight::Medium },
+            TextAlign::Center,
+            false,
+            if active { pal.text_primary } else { pal.text_secondary },
+        );
+    }
+
+    fn render_motion_preview(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
+        let id = app.config.language == Language::Id;
+        let h = 76.0;
+        r.draw_card_surface(px, y, pw, h, 13.0, pal, self.mouse_x, self.mouse_y, false);
+
+        // Left: Spring response curve graph
+        let gx = px + 14.0;
+        let gy = y + 12.0;
+        let gw = 166.0;
+        let gh = 40.0;
+        r.fill_rounded_rect(gx, gy, gw, gh, 8.0, pal.surface);
+        r.draw_line(gx + 8.0, gy + 14.0, gx + gw - 8.0, gy + 14.0, 0.8, pal.border);
+        let pts: [(f32, f32); 7] = if app.config.motion.reduce_motion {
+            [
+                (gx + 8.0, gy + gh - 8.0),
+                (gx + 32.0, gy + 14.0),
+                (gx + 58.0, gy + 14.0),
+                (gx + 86.0, gy + 14.0),
+                (gx + 114.0, gy + 14.0),
+                (gx + 140.0, gy + 14.0),
+                (gx + gw - 8.0, gy + 14.0),
+            ]
+        } else {
+            match app.config.motion.spring_preset {
+                SpringPreset::Calm => [
+                    (gx + 8.0, gy + gh - 8.0),
+                    (gx + 34.0, gy + 24.0),
+                    (gx + 62.0, gy + 17.0),
+                    (gx + 90.0, gy + 14.5),
+                    (gx + 118.0, gy + 14.0),
+                    (gx + 142.0, gy + 14.0),
+                    (gx + gw - 8.0, gy + 14.0),
+                ],
+                SpringPreset::Balanced => [
+                    (gx + 8.0, gy + gh - 8.0),
+                    (gx + 32.0, gy + 13.0),
+                    (gx + 56.0, gy + 10.0),
+                    (gx + 82.0, gy + 15.5),
+                    (gx + 108.0, gy + 13.8),
+                    (gx + 134.0, gy + 14.0),
+                    (gx + gw - 8.0, gy + 14.0),
+                ],
+                SpringPreset::Snappy => [
+                    (gx + 8.0, gy + gh - 8.0),
+                    (gx + 24.0, gy + 9.0),
+                    (gx + 44.0, gy + 15.0),
+                    (gx + 68.0, gy + 14.0),
+                    (gx + 96.0, gy + 14.0),
+                    (gx + 128.0, gy + 14.0),
+                    (gx + gw - 8.0, gy + 14.0),
+                ],
+                SpringPreset::Bouncy => [
+                    (gx + 8.0, gy + gh - 8.0),
+                    (gx + 28.0, gy + 6.0),
+                    (gx + 52.0, gy + 20.0),
+                    (gx + 78.0, gy + 9.5),
+                    (gx + 104.0, gy + 16.5),
+                    (gx + 132.0, gy + 13.0),
+                    (gx + gw - 8.0, gy + 14.0),
+                ],
+            }
+        };
+        let curve_col = if app.config.motion.reduce_motion { pal.text_muted } else { pal.accent };
+        r.draw_smooth_area_curve(&pts, gy + gh - 6.0, 1.8, curve_col, 0.24);
+
+        // Right: Mini interactive capsule + Gooey bridge + Ripple rings + Particle sparkles
+        let cx = px + 266.0;
+        let cy = y + 32.0;
+        let pill_w = if app.config.split_island { 108.0 } else { 150.0 };
+        let px0 = cx - pill_w * 0.5 + (if app.config.split_island { -18.0 } else { 0.0 });
+        let py0 = cy - 12.0;
+        if !app.config.motion.reduce_motion && (app.config.motion.ripple_on_click || app.config.motion.ripple_on_bass) {
+            let r_alpha = (app.config.motion.ripple_opacity * 0.45).clamp(0.12, 0.55);
+            r.stroke_circle(px0 + pill_w * 0.5, cy, 18.0, 1.2, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: r_alpha, ..pal.accent });
+            r.stroke_circle(px0 + pill_w * 0.5, cy, 27.0, 0.8, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: r_alpha * 0.5, ..pal.accent });
+        }
+        if app.config.split_island && app.config.motion.gooey_enabled && !app.config.motion.reduce_motion {
+            let bridge_a = (0.35 + app.config.motion.gooey_strength * 0.45).clamp(0.25, 0.85);
+            r.fill_rounded_rect(px0 + pill_w - 6.0, cy - 6.0, 24.0, 12.0, 6.0, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: bridge_a, ..rgba(16, 20, 28, 1.0) });
+        }
+        r.fill_rounded_rect(px0, py0, pill_w, 24.0, 12.0, rgba(16, 20, 28, 0.92));
+        r.stroke_rounded_rect(px0, py0, pill_w, 24.0, 12.0, 1.0, pal.accent);
+        if app.config.motion.specular_enabled && !app.config.motion.reduce_motion {
+            r.fill_rounded_rect(px0 + 10.0, py0 + 2.0, 44.0, 5.0, 2.5, rgba(255, 255, 255, (0.14 + app.config.motion.specular_strength * 0.25).clamp(0.1, 0.42)));
+        }
+        if app.config.split_island {
+            r.fill_rounded_rect(px0 + pill_w + 10.0, py0 + 2.0, 44.0, 20.0, 10.0, rgba(16, 20, 28, 0.92));
+            r.stroke_rounded_rect(px0 + pill_w + 10.0, py0 + 2.0, 44.0, 20.0, 10.0, 0.9, pal.accent);
+        }
+        if app.config.motion.particles_enabled && !app.config.motion.reduce_motion {
+            let dots = [(px0 - 12.0, cy - 12.0), (px0 + 18.0, cy - 18.0), (px0 + pill_w + 58.0, cy - 14.0), (px0 + pill_w + 64.0, cy + 10.0), (px0 + 6.0, cy + 15.0)];
+            let cnt = match app.config.motion.particle_density {
+                ParticleDensity::Low => 2,
+                ParticleDensity::Medium => 4,
+                ParticleDensity::High => 5,
+            };
+            for &(dx, dy) in dots.iter().take(cnt) {
+                r.fill_circle(dx, dy, 2.2, pal.accent);
+            }
+        }
+
+        // Far right: compact active motion chips
+        let tx = px + pw - 134.0;
+        self.draw_preview_tag(r, tx, y + 11.0, 58.0, app.config.motion.spring_preset.label(id), !app.config.motion.reduce_motion, pal);
+        self.draw_preview_tag(r, tx + 62.0, y + 11.0, 58.0, if app.config.motion.gooey_enabled { "Gooey" } else { "Split" }, app.config.split_island && !app.config.motion.reduce_motion, pal);
+        self.draw_preview_tag(r, tx, y + 32.0, 58.0, "Ripple", (app.config.motion.ripple_on_click || app.config.motion.ripple_on_bass) && !app.config.motion.reduce_motion, pal);
+        self.draw_preview_tag(r, tx + 62.0, y + 32.0, 58.0, if id { "Partikel" } else { "Particles" }, app.config.motion.particles_enabled && !app.config.motion.reduce_motion, pal);
+
+        let caption = if app.config.motion.reduce_motion {
+            if id { "Pratinjau · Reduce Motion aktif (efek dekoratif dijeda)" } else { "Preview · Reduce Motion active (decorative FX paused)" }
+        } else if id {
+            "Pratinjau · Kurva pegas, gooey, ripple & partikel"
+        } else {
+            "Preview · Spring curve, gooey, ripples & particles"
+        };
+        r.draw_text(caption, px + 14.0, y + h - 19.0, pw - 28.0, 15.0, 9.2, FontWeight::Medium, TextAlign::Left, false, pal.text_muted);
+        h + 12.0
+    }
+
+    fn render_live_preview(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
+        let id = app.config.language == Language::Id;
+        let h = 84.0;
+        r.draw_card_surface(px, y, pw, h, 13.0, pal, self.mouse_x, self.mouse_y, false);
+
+        let left_w = (pw - 36.0) * 0.52;
+        let lx = px + 12.0;
+        let ly = y + 10.0;
+        // Left mock toast: AI Agent / Notif Mirror preview
+        r.fill_rounded_rect(lx, ly, left_w, 46.0, 9.0, pal.surface);
+        r.stroke_rounded_rect(lx, ly, left_w, 46.0, 9.0, 0.9, if app.config.live.ai_agent_enabled || app.config.live.notif_mirror_enabled { pal.accent } else { pal.border });
+        r.fill_circle(lx + 14.0, ly + 16.0, 4.0, if app.config.live.ai_agent_enabled { pal.success } else { pal.text_muted });
+        r.draw_text(
+            if app.config.live.ai_agent_enabled {
+                if id { "AI Agent · Menunggu Izin" } else { "AI Agent · Needs Approval" }
+            } else if id {
+                "Mirror Notifikasi (Sampel)"
+            } else {
+                "Notification Mirror (Sample)"
+            },
+            lx + 24.0,
+            ly + 6.0,
+            left_w - 32.0,
+            16.0,
+            9.8,
+            FontWeight::SemiBold,
+            TextAlign::Left,
+            false,
+            pal.text_primary,
+        );
+        let body_preview = if app.config.live.notif_hide_body {
+            "••••••  •••••  ••••••••"
+        } else if id {
+            "Contoh pratinjau pesan & status langsung"
+        } else {
+            "Sample live message & approval preview"
+        };
+        r.draw_text(body_preview, lx + 12.0, ly + 24.0, left_w - 22.0, 16.0, 9.2, FontWeight::Regular, TextAlign::Left, false, pal.text_muted);
+
+        // Right mock: Breathing Eye-Break circle + Teleprompter mini lines
+        let rx = lx + left_w + 12.0;
+        let rw = pw - left_w - 36.0;
+        r.fill_rounded_rect(rx, ly, rw, 46.0, 9.0, pal.surface);
+        let bcx = rx + 24.0;
+        let bcy = ly + 23.0;
+        let bcol = if app.config.live.eye_break_enabled { pal.accent } else { pal.text_muted };
+        r.stroke_circle(bcx, bcy, 13.0, 1.5, windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F { a: 0.35, ..bcol });
+        r.stroke_circle(bcx, bcy, 8.5, 1.8, bcol);
+        r.draw_text(
+            if app.config.live.eye_break_478 { "4-7-8" } else { "4-4-4" },
+            rx + 44.0,
+            ly + 7.0,
+            rw - 52.0,
+            15.0,
+            9.6,
+            FontWeight::SemiBold,
+            TextAlign::Left,
+            false,
+            pal.text_primary,
+        );
+        let tp_txt = if app.teleprompter_open {
+            if id { "Teleprompter: Aktif" } else { "Teleprompter: Open" }
+        } else {
+            if id { "Skrip · {}px" } else { "Script · {}px" }
+        };
+        let tp_fmt = if app.teleprompter_open {
+            tp_txt.to_string()
+        } else {
+            tp_txt.replace("{}", &format!("{:.0}", app.config.live.teleprompter_font_size))
+        };
+        r.draw_text(&tp_fmt, rx + 44.0, ly + 23.0, rw - 52.0, 15.0, 9.1, FontWeight::Regular, TextAlign::Left, false, pal.text_muted);
+
+        // Bottom live chips
+        let cy_chip = y + h - 22.0;
+        let cw = (pw - 36.0) / 4.0;
+        self.draw_preview_tag(r, px + 12.0, cy_chip, cw, "AI Agent", app.config.live.ai_agent_enabled, pal);
+        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0), cy_chip, cw, "USB HUD", app.config.live.usb_hud_enabled, pal);
+        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0) * 2.0, cy_chip, cw, "Eye-Break", app.config.live.eye_break_enabled, pal);
+        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0) * 3.0, cy_chip, cw, "Downloads", app.config.live.downloads_enabled, pal);
+        h + 12.0
+    }
+
+    fn render_tools_preview(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
+        let s = app.s();
+        let id = s.id;
+        let h = 84.0;
+        r.draw_card_surface(px, y, pw, h, 13.0, pal, self.mouse_x, self.mouse_y, false);
+
+        // Mini monitor top bar showing Notch position + auto-hide hairline + right slot
+        let bx = px + 12.0;
+        let by = y + 10.0;
+        let bw = pw - 24.0;
+        r.fill_rounded_rect(bx, by, bw, 26.0, 6.0, pal.surface);
+        if app.config.auto_hide_strip {
+            r.fill_rounded_rect(bx + bw * 0.5 - 38.0, by, 76.0, 3.0, 1.5, pal.accent);
+        }
+        let nw = 104.0;
+        let nx = match app.config.notch_position {
+            NotchPosition::Left => bx + 10.0,
+            NotchPosition::Center => bx + (bw - nw) * 0.5,
+            NotchPosition::Right => bx + bw - nw - 10.0,
+        };
+        r.fill_rounded_rect(nx, by + 3.0, nw, 20.0, 10.0, rgba(16, 20, 28, 0.92));
+        r.stroke_rounded_rect(nx, by + 3.0, nw, 20.0, 10.0, 0.9, pal.accent);
+        r.draw_text(
+            app.config.tools.collapsed_right.label(id),
+            nx + 8.0,
+            by + 3.0,
+            nw - 16.0,
+            20.0,
+            9.0,
+            FontWeight::SemiBold,
+            TextAlign::Center,
+            false,
+            rgba(245, 248, 255, 0.92),
+        );
+
+        // Visible primary tab pills preview
+        let t_labels = [s.tab_media(), s.tab_widgets(), s.tab_focus(), s.tab_shelf(), s.tab_quick()];
+        let tw = (bw - 16.0) / 5.0;
+        for (i, lbl) in t_labels.iter().enumerate() {
+            self.draw_preview_tag(r, bx + i as f32 * (tw + 4.0), y + 41.0, tw, lbl, app.config.tools.visible_tabs[i], pal);
+        }
+
+        // Bottom active tool chips
+        let cy_chip = y + h - 22.0;
+        let cw = (bw - 16.0) / 5.0;
+        self.draw_preview_tag(r, bx, cy_chip, cw, "Mech", app.config.tools.mech_sound_enabled, pal);
+        self.draw_preview_tag(r, bx + (cw + 4.0), cy_chip, cw, "SHA-256", app.config.tools.shelf_quick_hash, pal);
+        self.draw_preview_tag(r, bx + (cw + 4.0) * 2.0, cy_chip, cw, "Shake", app.config.tools.shake_summon_enabled, pal);
+        self.draw_preview_tag(r, bx + (cw + 4.0) * 3.0, cy_chip, cw, "OSD", app.config.tools.keystroke_osd_enabled, pal);
+        self.draw_preview_tag(r, bx + (cw + 4.0) * 4.0, cy_chip, cw, "WCAG", app.config.tools.loupe_wcag_enabled, pal);
+        h + 12.0
+    }
+
+    fn render_profiles_preview(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
+        let s = app.s();
+        let id = s.id;
+        let h = 72.0;
+        r.draw_card_surface(px, y, pw, h, 13.0, pal, self.mouse_x, self.mouse_y, false);
+
+        let left_w = (pw - 36.0) * 0.48;
+        let lx = px + 12.0;
+        let ly = y + 10.0;
+        r.fill_rounded_rect(lx, ly, left_w, h - 20.0, 9.0, pal.surface);
+        r.fill_circle(lx + 15.0, ly + 16.0, 4.0, pal.accent);
+        r.draw_text(
+            &format!("{} · {}", if id { "Profil" } else { "Profile" }, app.config.active_profile),
+            lx + 24.0,
+            ly + 7.0,
+            left_w - 34.0,
+            18.0,
+            11.2,
+            FontWeight::Bold,
+            TextAlign::Left,
+            false,
+            pal.text_primary,
+        );
+        let summary = format!("{} · {}", app.config.notch_style.label(s), app.config.theme.label(s));
+        r.draw_text(&summary, lx + 12.0, ly + 27.0, left_w - 24.0, 16.0, 9.5, FontWeight::Medium, TextAlign::Left, false, pal.text_secondary);
+
+        let rx = lx + left_w + 12.0;
+        let rw = pw - left_w - 36.0;
+        r.fill_rounded_rect(rx, ly, rw, h - 20.0, 9.0, pal.surface);
+        let now = LocalDateTime::now();
+        let (pname, ptime, _) = app.prayer_times.next_prayer(now, id);
+        let city_line = format!("{} · {:.0}°C", app.config.city.name, app.weather.temp_c);
+        r.draw_text(&city_line, rx + 12.0, ly + 7.0, rw - 24.0, 18.0, 11.2, FontWeight::Bold, TextAlign::Left, false, pal.text_primary);
+        let pr_line = format!("{pname} {ptime} · {}", app.config.prayer_method.label());
+        r.draw_text(&pr_line, rx + 12.0, ly + 27.0, rw - 24.0, 16.0, 9.5, FontWeight::Medium, TextAlign::Left, false, pal.text_secondary);
+        h + 12.0
+    }
+
+    fn render_shortcuts_preview(&self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, y: f32) -> f32 {
+        let id = app.config.language == Language::Id;
+        let h = 80.0;
+        r.draw_card_surface(px, y, pw, h, 13.0, pal, self.mouse_x, self.mouse_y, false);
+
+        // Top row: Live Boss-Key Privacy Mask preview pills
+        let status_hdr = if app.privacy_masked {
+            if id { "Mode Privasi AKTIF (Ctrl+Alt+H) — data disembunyikan" } else { "Privacy Mask ACTIVE (Ctrl+Alt+H) — data hidden" }
+        } else if id {
+            "Pratinjau Boss-Key (Ctrl+Alt+H) · item yang ikut disembunyikan:"
+        } else {
+            "Boss-Key Preview (Ctrl+Alt+H) · items masked when active:"
+        };
+        r.draw_text(status_hdr, px + 12.0, y + 7.0, pw - 24.0, 15.0, 9.4, FontWeight::SemiBold, TextAlign::Left, false, if app.privacy_masked { pal.warning } else { pal.text_secondary });
+
+        let bw = pw - 24.0;
+        let cw = (bw - 12.0) / 4.0;
+        let items = [
+            (if id { "Lirik" } else { "Lyrics" }, app.config.privacy.boss_mask_lyrics),
+            ("Todo", app.config.privacy.boss_mask_todo),
+            ("Clipboard", app.config.privacy.boss_mask_clipboard),
+            (if id { "Catatan" } else { "Notes" }, app.config.privacy.boss_mask_notes),
+        ];
+        for (i, (nm, will_mask)) in items.iter().enumerate() {
+            let txt = if app.privacy_masked && *will_mask { "••••••".to_string() } else { (*nm).to_string() };
+            self.draw_preview_tag(r, px + 12.0 + i as f32 * (cw + 4.0), y + 26.0, cw, &txt, *will_mask && app.config.privacy.boss_key_enabled, pal);
+        }
+
+        // Bottom row: Performance Guard & System status chips
+        let cy_chip = y + 49.0;
+        self.draw_preview_tag(r, px + 12.0, cy_chip, cw, "Battery", app.config.privacy.auto_throttle_battery, pal);
+        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0), cy_chip, cw, "Fullscreen", app.config.privacy.auto_throttle_fullscreen, pal);
+        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0) * 2.0, cy_chip, cw, "FS Hide", app.config.fullscreen_auto_hide, pal);
+        self.draw_preview_tag(r, px + 12.0 + (cw + 4.0) * 3.0, cy_chip, cw, "Autostart", app.config.start_with_windows, pal);
+        h + 12.0
     }
 
     fn render_appearance(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
@@ -1634,6 +2054,7 @@ impl SettingsView {
     fn render_motion(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
         let id = app.config.language == Language::Id;
         let s = app.s();
+        *cy += self.render_motion_preview(r, app, pal, px, pw, *cy);
         // Quick Action Test Bar
         let test_btn = RectF::new(px + pw - 108.0, *cy + 6.0, 108.0, 28.0);
         self.draw_row_header(
@@ -1748,35 +2169,52 @@ impl SettingsView {
         let id = app.config.language == Language::Id;
         let s = app.s();
         // Live Skin Preview Card
-        let prev_h = 84.0;
+        let prev_h = 104.0;
         r.draw_card_surface(px, *cy, pw, prev_h, 13.0, pal, self.mouse_x, self.mouse_y, false);
         let accent = app.album_accent.unwrap_or(pal.accent);
         match app.config.media.player_skin {
-            PlayerSkin::Vinyl => r.draw_vinyl_disc(app.cached_art_bmp.as_ref(), px + 48.0, *cy + 42.0, 31.0, 35.0, accent),
-            PlayerSkin::Cassette => r.draw_cassette_deck(px + 12.0, *cy + 16.0, 74.0, 52.0, 42.0, 0.42, 0.0, accent, pal.is_light),
-            PlayerSkin::HoloCd => r.draw_holo_cd(app.cached_art_bmp.as_ref(), px + 48.0, *cy + 42.0, 31.0, 35.0, accent),
+            PlayerSkin::Vinyl => r.draw_vinyl_disc(app.cached_art_bmp.as_ref(), px + 48.0, *cy + 39.0, 29.0, 35.0, accent),
+            PlayerSkin::Cassette => r.draw_cassette_deck(px + 12.0, *cy + 14.0, 74.0, 50.0, 42.0, 0.42, 0.0, accent, pal.is_light),
+            PlayerSkin::HoloCd => r.draw_holo_cd(app.cached_art_bmp.as_ref(), px + 48.0, *cy + 39.0, 29.0, 35.0, accent),
             PlayerSkin::Cover => {
-                r.fill_rounded_rect(px + 18.0, *cy + 12.0, 60.0, 60.0, 10.0, pal.accent_soft);
-                draw_icon(r, Icon::Music, px + 48.0, *cy + 42.0, 22.0, accent);
+                r.fill_rounded_rect(px + 18.0, *cy + 10.0, 58.0, 58.0, 10.0, pal.accent_soft);
+                draw_icon(r, Icon::Music, px + 47.0, *cy + 39.0, 21.0, accent);
             }
         }
         let sample_bands = [0.35, 0.65, 0.92, 0.58, 0.80, 0.48, 0.72, 0.60, 0.86, 0.44, 0.52, 0.30];
         let vx = px + 104.0;
         let vw = pw - 122.0;
         match app.config.media.viz_expanded {
-            VisualizerMode::Off => { r.draw_text(if id { "Visualizer dimatikan" } else { "Visualizer Off" }, vx, *cy + 26.0, vw, 30.0, 11.5, FontWeight::Medium, TextAlign::Center, false, pal.text_muted); }
-            VisualizerMode::SoundJelly => r.draw_sound_jelly_viz(vx, *cy + 18.0, vw, 44.0, &sample_bands, accent),
-            VisualizerMode::MirroredWave => r.draw_mirrored_wave_viz(vx, *cy + 18.0, vw, 44.0, &sample_bands, accent),
-            VisualizerMode::AnalogVu => r.draw_analog_vu_viz(vx, *cy + 16.0, vw, 48.0, &sample_bands, accent, pal.is_light),
-            VisualizerMode::RadialHalo => r.draw_radial_halo_viz(px + 48.0, *cy + 42.0, 33.0, 8.0, &sample_bands, accent),
+            VisualizerMode::Off => { r.draw_text(if id { "Visualizer dimatikan" } else { "Visualizer Off" }, vx, *cy + 20.0, vw, 28.0, 11.2, FontWeight::Medium, TextAlign::Center, false, pal.text_muted); }
+            VisualizerMode::SoundJelly => r.draw_sound_jelly_viz(vx, *cy + 14.0, vw, 38.0, &sample_bands, accent),
+            VisualizerMode::MirroredWave => r.draw_mirrored_wave_viz(vx, *cy + 14.0, vw, 38.0, &sample_bands, accent),
+            VisualizerMode::AnalogVu => r.draw_analog_vu_viz(vx, *cy + 12.0, vw, 42.0, &sample_bands, accent, pal.is_light),
+            VisualizerMode::RadialHalo => r.draw_radial_halo_viz(px + 48.0, *cy + 39.0, 31.0, 7.0, &sample_bands, accent),
             VisualizerMode::Bars => {
                 let step = vw / 12.0;
                 for (i, &b) in sample_bands.iter().enumerate() {
-                    let bh = 6.0 + b * 36.0;
-                    r.fill_rounded_rect(vx + i as f32 * step + 2.0, *cy + 62.0 - bh, step * 0.62, bh, 3.0, accent);
+                    let bh = 5.0 + b * 32.0;
+                    r.fill_rounded_rect(vx + i as f32 * step + 2.0, *cy + 52.0 - bh, step * 0.62, bh, 3.0, accent);
                 }
             }
         }
+        // Mini scrubber bar preview (Line vs Waveform)
+        let sy_bar = *cy + 62.0;
+        if app.config.media.scrubber_mode == ScrubberMode::Waveform {
+            r.draw_waveform_scrubber(
+                vx, sy_bar, vw, 14.0, 0.48, "xure-preview", 0.35, 0.0,
+                app.config.media.scrubber_animated_peaks, accent, pal.border, None, None, pal,
+            );
+        } else {
+            r.fill_rounded_rect(vx, sy_bar + 5.0, vw, 4.0, 2.0, pal.surface_hover);
+            r.fill_rounded_rect(vx, sy_bar + 5.0, vw * 0.48, 4.0, 2.0, accent);
+        }
+        // Compact media mode tags
+        let mcw = (pw - 36.0) / 4.0;
+        self.draw_preview_tag(r, px + 12.0, *cy + prev_h - 22.0, mcw, app.config.media.player_skin.label(id), true, pal);
+        self.draw_preview_tag(r, px + 12.0 + (mcw + 4.0), *cy + prev_h - 22.0, mcw, app.config.media.scrubber_mode.label(id), app.config.media.scrubber_mode == ScrubberMode::Waveform, pal);
+        self.draw_preview_tag(r, px + 12.0 + (mcw + 4.0) * 2.0, *cy + prev_h - 22.0, mcw, "Word-Pop", app.config.media.word_pop_enabled, pal);
+        self.draw_preview_tag(r, px + 12.0 + (mcw + 4.0) * 3.0, *cy + prev_h - 22.0, mcw, "Dual-Lang", app.config.media.dual_lang_lyrics, pal);
         *cy += prev_h + 14.0;
 
         self.draw_row_header(r, px, *cy, pw, if id { "Skin Pemutar Musik" } else { "Player Artwork Skin" }, if id { "Klik sampul di tab Media atau pilih langsung di sini" } else { "Click artwork in Media tab or pick here" }, Some(EffectTier::Zero), pal);
@@ -1870,9 +2308,35 @@ impl SettingsView {
         let s = app.s();
         let id = s.id;
         // Dedicated live Xure Bot stage
-        r.draw_card_surface(px, *cy, pw, 72.0, 13.0, pal, self.mouse_x, self.mouse_y, false);
-        app.mascot.render_integrated(r, px + pw * 0.5, *cy + 36.0, 16.0, 0.8, pal, app.config.bot_color, app.config.bot_eye_style, None);
-        *cy += 84.0;
+        let mh = 78.0;
+        r.draw_card_surface(px, *cy, pw, mh, 13.0, pal, self.mouse_x, self.mouse_y, false);
+        app.mascot.render_integrated(r, px + 68.0, *cy + mh * 0.5, 16.0, 0.85, pal, app.config.bot_color, app.config.bot_eye_style, None);
+        let mx = px + 132.0;
+        let mw = pw - 146.0;
+        let lvl = app.data.mascot_level;
+        let xp = app.data.mascot_xp;
+        let xp_need = (lvl.max(1) * 100) as f32;
+        let xp_frac = (xp as f32 / xp_need).clamp(0.0, 1.0);
+        r.draw_text(
+            &format!("Xure Bot · Lv {lvl} · {xp} XP"),
+            mx,
+            *cy + 12.0,
+            mw,
+            18.0,
+            11.4,
+            FontWeight::Bold,
+            TextAlign::Left,
+            false,
+            pal.text_primary,
+        );
+        r.fill_rounded_rect(mx, *cy + 33.0, mw, 6.0, 3.0, pal.surface_hover);
+        r.fill_rounded_rect(mx, *cy + 33.0, (mw * xp_frac).max(4.0), 6.0, 3.0, if app.config.mascot.xp_enabled { pal.accent } else { pal.text_muted });
+        let bw = (mw - 12.0) / 4.0;
+        self.draw_preview_tag(r, mx, *cy + 47.0, bw, if app.config.mascot.bongo_enabled { app.config.mascot.bongo_style.label(id) } else { "Bongo Off" }, app.config.mascot.bongo_enabled, pal);
+        self.draw_preview_tag(r, mx + (bw + 4.0), *cy + 47.0, bw, app.config.mascot.hat_override.label(id), app.config.mascot.hat_override != MascotHat::Auto, pal);
+        self.draw_preview_tag(r, mx + (bw + 4.0) * 2.0, *cy + 47.0, bw, "Drag-Feed", app.config.mascot.drag_feed_enabled, pal);
+        self.draw_preview_tag(r, mx + (bw + 4.0) * 3.0, *cy + 47.0, bw, "App Mood", app.config.mascot.app_mood_enabled, pal);
+        *cy += mh + 12.0;
 
         self.draw_switch_row(r, px, *cy, pw, s.set_idle_eyes(), s.set_idle_eyes_desc(), app.config.idle_eyes, SettingAction::ToggleIdleEyes, Some(EffectTier::Zero), pal);
         *cy += 52.0;
@@ -1952,6 +2416,7 @@ impl SettingsView {
 
     fn render_live(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
         let id = app.config.language == Language::Id;
+        *cy += self.render_live_preview(r, app, pal, px, pw, *cy);
         // 1. AI Coding Agent Status (local JSON watcher — zero network!)
         let sim_btn = RectF::new(px + pw - 108.0, *cy + 6.0, 108.0, 26.0);
         self.draw_row_header(r, px, *cy, pw - 118.0, if id { "AI Coding Agent Status (Lokal)" } else { "AI Coding Agent Status (Local)" }, if id { "Pantau agent-status.json di folder data (Claude/Cursor/Codex)" } else { "Watches local agent-status.json (zero network)" }, Some(EffectTier::Low), pal);
@@ -2050,6 +2515,7 @@ impl SettingsView {
     fn render_tools(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
         let s = app.s();
         let id = s.id;
+        *cy += self.render_tools_preview(r, app, pal, px, pw, *cy);
         self.draw_row_header(r, px, *cy, pw - 140.0, s.set_open_mode(), s.set_open_mode_desc(), None, pal);
         let m_hover = RectF::new(px + pw - 134.0, *cy + 6.0, 64.0, 28.0);
         let m_click = RectF::new(px + pw - 66.0, *cy + 6.0, 64.0, 28.0);
@@ -2163,6 +2629,7 @@ impl SettingsView {
     fn render_profiles(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
         let s = app.s();
         let id = s.id;
+        *cy += self.render_profiles_preview(r, app, pal, px, pw, *cy);
         self.draw_row_header(r, px, *cy, pw, if id { "Preset Profil Cepat" } else { "Built-In Profile Presets" }, if id { "Ganti suasana visual & performa dalam 1 klik (atau >profile)" } else { "Switch visual & perf balance in 1 click (or >profile)" }, None, pal);
         *cy += 38.0;
         let cols = 3usize;
@@ -2250,6 +2717,7 @@ impl SettingsView {
     fn render_shortcuts(&mut self, r: &D2DRenderer, app: &NotchApp, pal: &Palette, px: f32, pw: f32, cy: &mut f32) {
         let s = app.s();
         let id = s.id;
+        *cy += self.render_shortcuts_preview(r, app, pal, px, pw, *cy);
         // Performance Guard & Boss-Key Privacy Mask
         self.draw_switch_row(r, px, *cy, pw, if id { "Auto-Throttle saat Battery Saver" } else { "Auto-Throttle on Battery Saver" }, if id { "Turunkan partikel & efek berat otomatis saat baterai hemat" } else { "Pause heavy particles & effects on Windows Battery Saver" }, app.config.privacy.auto_throttle_battery, SettingAction::ToggleThrottleBattery, Some(EffectTier::Zero), pal);
         *cy += 50.0;

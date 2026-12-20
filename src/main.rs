@@ -1057,6 +1057,7 @@ impl AppHost {
                     .ok();
                 self.settings_hwnd = hwnd;
                 self.settings.close_requested = false;
+                self.settings.quit_requested = false;
                 self.refresh_settings_backdrop();
                 self.render_settings();
                 let _ = ShowWindow(hwnd, SW_SHOW);
@@ -1862,6 +1863,12 @@ unsafe extern "system" fn settings_wndproc(
                 return LRESULT(0);
             }
             if host.settings.handle_click(x, y, &mut host.app, hwnd) {
+                if host.settings.quit_requested {
+                    host.settings.quit_requested = false;
+                    host.close_settings_window();
+                    PostQuitMessage(0);
+                    return LRESULT(0);
+                }
                 if host.settings.close_requested {
                     host.close_settings_window();
                     return LRESULT(0);
@@ -2206,6 +2213,12 @@ fn render_visual_qa_previews(host: &mut AppHost, out_dir: &str) {
     host.render_settings();
     if let Some(ref sr) = host.settings_renderer {
         save_composited(sr, sx, sy, "qa_settings_tools.png");
+    }
+    host.settings.section = crate::ui::settings::SettingsSection::Profiles;
+    host.render_settings();
+    host.render_settings();
+    if let Some(ref sr) = host.settings_renderer {
+        save_composited(sr, sx, sy, "qa_settings_profiles.png");
     }
     host.settings.section = crate::ui::settings::SettingsSection::Shortcuts;
     host.render_settings();
