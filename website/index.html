@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Xure · Notch hidup di tepi layar</title>
+  <meta name="description" content="Living Notch menyatu dengan mata bercahaya, 7 siluet, 11 tema, 4 skin pemutar, 5 visualizer, lirik dua bahasa, mixer ambient 8-kanal, synth switch mekanik, dan alat layar dalam satu kapsul ringan.">
+  <meta name="theme-color" content="#040508">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+  <canvas class="fx-overlay-canvas" id="fx-overlay-canvas" aria-hidden="true"></canvas>
+  <div class="key-osd" id="key-osd" role="status" aria-live="polite"></div>
+
+  <header class="nav" id="nav">
+    <div class="wrap">
+      <!-- LOGO = LIVE FUSED XURE MASCOT (blinks, wears hats, tracks cursor & syncs aura!) -->
+      <a class="brand" href="#top" id="brand-logo" aria-label="Xure beranda">
+        <span class="bico-live" aria-hidden="true">
+          <canvas class="bico-canvas" id="nav-mascot-canvas" width="76" height="60"></canvas>
+        </span>
+        <span>Xure</span>
+      </a>
+
+      <nav class="navl" aria-label="Navigasi utama">
+        <a href="#story" data-i18n="nav_tour">Pratinjau</a>
+        <a href="#features" data-i18n="nav_features">Fitur</a>
+        <a href="#gallery" data-i18n="nav_gallery">Galeri</a>
+        <a href="#hotkeys" data-i18n="nav_hotkeys">Pintasan</a>
+        <a href="#privacy" data-i18n="nav_privacy">Privasi</a>
+      </nav>
+
+      <div class="navr">
+        <div class="lang" id="lang-switch" role="group" aria-label="Pilih bahasa">
+          <span class="lang-th" aria-hidden="true"></span>
+          <button type="button" data-l="id" aria-pressed="true">ID</button>
+          <button type="button" data-l="en" aria-pressed="false">EN</button>
+        </div>
+        <a class="get" href="#download" data-i18n="nav_get">Unduh Xure</a>
+        <button class="menu-btn" id="menu-btn" type="button" aria-label="Menu" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- HERO: PERSPECTIVE GRID + AURORA CANVAS + LIVING NOTCH CAPSULE -->
+    <section class="hero" id="hero">
+      <div class="hero-grid-bg" aria-hidden="true"></div>
+      <canvas class="hero-aurora-canvas" id="hero-aurora-canvas" aria-hidden="true"></canvas>
+      <div class="wrap">
+        <button type="button" class="hero-living-notch r" id="hero-living-notch" aria-label="Klik untuk menyapa Xure Notch">
+          <canvas class="hero-notch-canvas" id="hero-mascot-canvas" width="132" height="84" aria-hidden="true"></canvas>
+          <span class="hero-notch-sep" aria-hidden="true"></span>
+          <span class="hero-notch-label" id="hero-notch-label" data-i18n="hero_kick">7 siluet · 10 tema (+Auto) · 4 skin pemutar</span>
+        </button>
+
+        <h1 class="h1">
+          <span class="r blur" style="--d:.05s" data-i18n="hero_h1_a">Notch hidup</span>
+          <span class="r blur h1-accent" style="--d:.16s" data-i18n="hero_h1_b">di tepi layar.</span>
+        </h1>
+        <p class="lede r" style="--d:.28s" data-i18n="hero_lede">Mata yang menyatu di kaca notch, musik berkaset &amp; Holo CD, lirik dua bahasa, mixer ambient 8-kanal, dan alat layar harian dalam satu kapsul ringan.</p>
+
+        <div class="hero-dl r" style="--d:.38s">
+          <div class="dl2">
+            <span class="btn-wrap">
+              <a class="btn btn-primary magnetic" id="hero-dl-primary" href="https://github.com/Apexures/xure/releases/latest" target="_blank" rel="noopener">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+                <span class="btn-t">
+                  <small data-i18n="dl_rel_sub">Rilis perdana · Windows 10/11</small>
+                  <strong data-i18n="dl_rel_main">Unduh Xure</strong>
+                </span>
+              </a>
+              <span class="rec-badge" data-i18n="badge_free">Gratis</span>
+            </span>
+            <a class="btn btn-alt magnetic" href="#download">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              <span class="btn-t">
+                <small data-i18n="dl_src_sub">Kode sumber Rust</small>
+                <strong data-i18n="dl_src_main">Bangun sendiri</strong>
+              </span>
+            </a>
+          </div>
+          <a class="hero-link" href="#story" data-i18n="hero_explore">Lihat Xure beraksi ›</a>
+          <p class="hero-submeta" data-i18n="hero_meta">Tanpa login, tanpa kunci API, lisensi MIT, dan nol telemetri.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTINUOUS LIVE CAPABILITIES MARQUEE -->
+    <div class="ticker-band" aria-label="Ringkasan kemampuan Xure Notch">
+      <div class="ticker-track" id="ticker-track">
+        <span class="t-pill"><i class="t-dot"></i>USB Plug-in HUD</span>
+        <span class="t-pill"><i class="t-dot"></i>AI Agent Bridge</span>
+        <span class="t-pill"><i class="t-dot"></i>Notch Teleprompter</span>
+        <span class="t-pill"><i class="t-dot"></i>20-20-20 Eye-Break</span>
+        <span class="t-pill"><i class="t-dot"></i>Download Watcher</span>
+        <span class="t-pill"><i class="t-dot"></i>Notification Mirror</span>
+        <span class="t-pill"><i class="t-dot"></i>Bongo Cat Pulse</span>
+        <span class="t-pill"><i class="t-dot"></i>6 Topi Tamagotchi</span>
+        <span class="t-pill"><i class="t-dot"></i>Gooey Metaball Bridge</span>
+        <span class="t-pill"><i class="t-dot"></i>Live Refraction Lensing</span>
+        <span class="t-pill"><i class="t-dot"></i>Window Switcher &gt;win</span>
+        <span class="t-pill"><i class="t-dot"></i>Boss-Key Ctrl+Alt+H</span>
+        <span class="t-pill"><i class="t-dot"></i>Shake-to-Summon</span>
+        <span class="t-pill"><i class="t-dot"></i>SHA-256 Checksum</span>
+        <!-- Duplicated set for seamless infinite -50% loop -->
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>USB Plug-in HUD</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>AI Agent Bridge</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>Notch Teleprompter</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>20-20-20 Eye-Break</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>Download Watcher</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>Notification Mirror</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>Bongo Cat Pulse</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>6 Topi Tamagotchi</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>Gooey Metaball Bridge</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>Live Refraction Lensing</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>Window Switcher &gt;win</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>Boss-Key Ctrl+Alt+H</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>Shake-to-Summon</span>
+        <span class="t-pill" aria-hidden="true"><i class="t-dot"></i>SHA-256 Checksum</span>
+      </div>
+    </div>
+
+    <!-- STICKY SCROLL-DRIVEN CINEMA STAGE -->
+    <section class="fstory" id="story" aria-label="Xure dalam aksi">
+      <div class="fstage">
+        <div class="fm-amb" aria-hidden="true">
+          <i class="b0" id="fm-b0"></i>
+          <i class="b1" id="fm-b1"></i>
+        </div>
+
+        <div class="fm-screen-shell" id="fm-shell" data-notch-theme="liquid" data-notch-style="notch">
+          <div class="fm-ambilight" aria-hidden="true"></div>
+          <div class="fm-scanlines" aria-hidden="true"></div>
+
+          <div class="fm-cam-wrap" id="fm-cam">
+            <div class="fm-notch-wrap" id="fm-notch-wrap">
+              <!-- Gooey Metaball Layer behind crisp shell -->
+              <svg class="fm-goo-layer" viewBox="0 0 720 360" aria-hidden="true">
+                <defs>
+                  <filter id="goo-bridge">
+                    <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="blur"/>
+                    <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo"/>
+                    <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+                  </filter>
+                </defs>
+                <g filter="url(#goo-bridge)">
+                  <path id="fm-goo-shape" fill="var(--n-fill)"></path>
+                  <rect id="fm-goo-pill" x="488" y="7" width="84" height="36" rx="18" fill="var(--n-fill)" opacity="0"></rect>
+                </g>
+              </svg>
+
+              <!-- Crisp Primary SVG Shell + Dot Matrix Pattern + Aurora Beam -->
+              <svg class="fm-svg" viewBox="0 0 720 360" aria-hidden="true">
+                <defs>
+                  <linearGradient id="aurora-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="var(--n-rim-a)"/>
+                    <stop offset="50%" stop-color="var(--bot-col)"/>
+                    <stop offset="100%" stop-color="var(--n-rim-b)"/>
+                  </linearGradient>
+                  <pattern id="dot-matrix-pat" width="7" height="7" patternUnits="userSpaceOnUse">
+                    <circle cx="2" cy="2" r="1.15" fill="rgba(255,255,255,0.22)"/>
+                  </pattern>
+                </defs>
+                <path class="fm-shape" id="fm-shape"></path>
+                <path class="fm-dot-overlay" id="fm-dot-overlay"></path>
+                <path class="fm-rim" id="fm-rim"></path>
+                <path class="fm-glow-stroke" id="fm-glow-path"></path>
+              </svg>
+
+              <!-- Split Dual-Pill Companion Bubble -->
+              <div class="dual-pill-bubble show" id="dual-pill" aria-hidden="true">
+                <span class="dual-pill-dot"></span>
+                <span id="dual-pill-text">04:12</span>
+              </div>
+
+              <div class="fm-inner" id="fm-inner">
+                <!-- Chapter 0: Living Notch (Fused Eyes + Hairline + Clock + EQ) -->
+                <div class="fm-pg pg-pet on" data-ch="0">
+                  <canvas class="pg-pet-canvas" id="film-bot-canvas" width="116" height="72" aria-hidden="true"></canvas>
+                  <span class="pg-pet-sep" aria-hidden="true"></span>
+                  <span class="pg-pet-time" id="film-clock">10:30</span>
+                  <span class="mini-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                </div>
+
+                <!-- Chapter 1: Music — 4 Player Skins + 5 Visualizers + Waveform Scrubber -->
+                <div class="fm-pg pg-music" data-ch="1">
+                  <div class="n-hdr">
+                    <div class="n-tabs-mini">
+                      <span class="act" data-i18n="tab_media">Media</span>
+                      <span data-i18n="tab_widgets">Widget</span>
+                      <span data-i18n="tab_focus">Fokus</span>
+                      <span data-i18n="tab_tray">Rak</span>
+                      <span data-i18n="tab_quick">Cepat</span>
+                    </div>
+                    <span class="pg-pet-time" id="film-track-time">01:42</span>
+                  </div>
+                  <div class="n-music-body">
+                    <div class="skin-art" aria-hidden="true">
+                      <div class="skin-cassette" id="film-skin-art">
+                        <div class="cass-strip"></div>
+                        <div class="cass-reels"><i class="cass-reel"></i><i class="cass-reel"></i></div>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="n-track-title">Midnight Signal</div>
+                      <div class="n-track-sub">YouTube Music · SMTC + 12-band WASAPI</div>
+                      <canvas class="film-viz-canvas" id="film-viz-canvas" width="340" height="44" aria-hidden="true"></canvas>
+                    </div>
+                  </div>
+                  <div class="n-wave-row">
+                    <span id="wave-cur">01:42</span>
+                    <canvas class="n-wave-canvas" id="film-wave-canvas" width="340" height="26" aria-label="Scrubber gelombang lagu"></canvas>
+                    <span class="n-wave-tip" id="wave-tip">03:48</span>
+                  </div>
+                  <div class="n-music-ctrls">
+                    <div class="n-mini-pills" role="group" aria-label="Skin pemutar">
+                      <button type="button" class="n-mpill" data-skin="cover" aria-pressed="false">Cover</button>
+                      <button type="button" class="n-mpill" data-skin="vinyl" aria-pressed="false">Vinyl</button>
+                      <button type="button" class="n-mpill" data-skin="cassette" aria-pressed="true">Cassette</button>
+                      <button type="button" class="n-mpill" data-skin="holocd" aria-pressed="false">Holo CD</button>
+                    </div>
+                    <div class="n-mini-pills" role="group" aria-label="Mode visualizer">
+                      <button type="button" class="n-mpill" data-viz="bars" aria-pressed="true">Bars</button>
+                      <button type="button" class="n-mpill" data-viz="jelly" aria-pressed="false">Jelly</button>
+                      <button type="button" class="n-mpill" data-viz="halo" aria-pressed="false">Halo</button>
+                      <button type="button" class="n-mpill" data-viz="wave" aria-pressed="false">Wave</button>
+                      <button type="button" class="n-mpill" data-viz="vu" aria-pressed="false">VU</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Chapter 2: Karaoke + Dual-Language Sub-Line + Floating Lyrics -->
+                <div class="fm-pg pg-lyrics" data-ch="2">
+                  <div class="n-hdr">
+                    <div class="n-tabs-mini">
+                      <span class="act" data-i18n="tab_lyrics">Lirik Live</span>
+                      <span class="n-chip" data-i18n="float_lbl">Lirik Melayang</span>
+                    </div>
+                    <span class="n-chip">Dual-Lang · MV -12s</span>
+                  </div>
+                  <div class="n-lyr-grid">
+                    <div>
+                      <div class="n-track-title">Midnight Signal</div>
+                      <div class="n-track-sub" data-i18n="lyr_hint">Klik baris lirik untuk seek</div>
+                      <div class="n-sync-row">
+                        <span class="n-chip">-0.5s</span>
+                        <span>0.0s</span>
+                        <span class="n-chip">+0.5s</span>
+                      </div>
+                    </div>
+                    <div class="n-lyr-list">
+                      <p>Hujan tipis jatuh di tepi layar</p>
+                      <p class="on">Lampu kota menyala di atas kaca tenang</p>
+                      <p class="n-lyr-sub">City lights glow softly across calm glass</p>
+                      <p>Detik berjalan tanpa suara mesin</p>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Chapter 3: Widgets + Hydration -->
+                <div class="fm-pg pg-widgets" data-ch="3">
+                  <div class="n-hdr">
+                    <div class="n-tabs-mini">
+                      <span data-i18n="tab_media">Media</span>
+                      <span class="act" data-i18n="tab_widgets">Widget</span>
+                      <span data-i18n="tab_focus">Fokus</span>
+                    </div>
+                    <span class="pg-pet-time">MET Norway · 5/8 Air</span>
+                  </div>
+                  <div class="n-wid-grid">
+                    <div class="n-tile">
+                      <div class="n-tile-top"><span>Jakarta</span><span class="n-tile-big">29°C</span></div>
+                      <canvas id="film-wx-canvas" width="210" height="62" style="width:100%;height:62px;display:block" aria-hidden="true"></canvas>
+                    </div>
+                    <div class="n-tile">
+                      <div class="n-tile-top"><span data-i18n="w_prayer">Waktu Sholat</span><span>Kemenag</span></div>
+                      <div class="n-prayer-grid">
+                        <div><span>Subuh</span><span>04:34</span></div>
+                        <div><span>Dzuhur</span><span>11:55</span></div>
+                        <div><span>Ashar</span><span>15:16</span></div>
+                        <div class="next"><span>Maghrib</span><span>18:05</span></div>
+                        <div><span>Isya</span><span>19:17</span></div>
+                        <div><span>TWS</span><span>92%</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Chapter 4: Focus & 8-ch Ambient -->
+                <div class="fm-pg pg-focus" data-ch="4">
+                  <div class="n-hdr">
+                    <div class="n-tabs-mini">
+                      <span data-i18n="tab_widgets">Widget</span>
+                      <span class="act" data-i18n="tab_focus">Fokus</span>
+                      <span data-i18n="tab_tray">Rak</span>
+                    </div>
+                    <span class="n-chip">8-ch waveOut synth</span>
+                  </div>
+                  <div class="n-wid-grid">
+                    <div class="n-tile">
+                      <div class="n-tile-top"><span>Pomodoro</span><span>25m</span></div>
+                      <div class="n-pomo-num">24:58</div>
+                      <div class="n-sync-row"><span class="n-chip">Hujan</span><span class="n-chip">Api</span><span class="n-chip">Jangkrik</span><span class="n-chip">Vinyl</span></div>
+                    </div>
+                    <div class="n-tile">
+                      <div class="n-tile-top"><span data-i18n="w_tasks">Aktivitas live</span><span>USB · AI</span></div>
+                      <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;font-size:12px;">
+                        <span>● Eye-Break 20-20-20 aktif</span>
+                        <span>● Teleprompter siap baca</span>
+                        <span>● Agent Bridge: idle</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Chapter 5: Quick Spotlight -->
+                <div class="fm-pg pg-quick" data-ch="5">
+                  <div class="n-qbar">
+                    <span style="color:var(--n-accent)">&gt;</span>
+                    <span id="film-q-typed">crt</span>
+                    <i class="n-qcaret" aria-hidden="true"></i>
+                  </div>
+                  <div class="n-qres">
+                    <div>
+                      <strong id="film-q-ans">CRT Green</strong>
+                      <div class="n-track-sub" id="film-q-sub">&gt;crt · &gt;dotmatrix · &gt;paper · &gt;nothing · &gt;profile cinematic</div>
+                    </div>
+                    <span class="n-chip">Ctrl + Alt + Space</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive 3-Row Dock: 7 Silhouettes + 10 Visual Themes + 4 Spring Presets -->
+          <div class="fm-dock-stack">
+            <div class="fm-dock-bar" role="group" aria-label="Pilih siluet notch">
+              <button type="button" class="theme-pill" data-style="notch" aria-pressed="true" data-i18n="st_notch">Notch</button>
+              <button type="button" class="theme-pill" data-style="island" aria-pressed="false" data-i18n="st_island">Island</button>
+              <button type="button" class="theme-pill" data-style="cyber" aria-pressed="false">Cyber HUD</button>
+              <button type="button" class="theme-pill" data-style="edge" aria-pressed="false" data-i18n="st_edge">Tepi Laser</button>
+              <button type="button" class="theme-pill" data-style="stealth" aria-pressed="false" data-i18n="st_stealth">Garis Tipis</button>
+              <button type="button" class="theme-pill" data-style="dotmatrix" aria-pressed="false">Dot Matrix</button>
+              <button type="button" class="theme-pill" data-style="cassette" aria-pressed="false" data-i18n="st_cassette">Kaset</button>
+            </div>
+            <div class="fm-dock-bar" role="group" aria-label="Pilih tema notch">
+              <button type="button" class="theme-pill" data-theme="liquid" aria-pressed="true">Liquid</button>
+              <button type="button" class="theme-pill" data-theme="obsidian" aria-pressed="false">Obsidian</button>
+              <button type="button" class="theme-pill" data-theme="crystal" aria-pressed="false">Crystal</button>
+              <button type="button" class="theme-pill" data-theme="nord" aria-pressed="false">Nord</button>
+              <button type="button" class="theme-pill" data-theme="mocha" aria-pressed="false">Mocha</button>
+              <button type="button" class="theme-pill" data-theme="titanium" aria-pressed="false">Titanium</button>
+              <button type="button" class="theme-pill" data-theme="neon" aria-pressed="false">Neon</button>
+              <button type="button" class="theme-pill" data-theme="crt" aria-pressed="false">CRT</button>
+              <button type="button" class="theme-pill" data-theme="paper" aria-pressed="false">Paper</button>
+              <button type="button" class="theme-pill" data-theme="nothing" aria-pressed="false">Nothing</button>
+            </div>
+            <div class="fm-dock-bar" role="group" aria-label="Pilih preset pegas">
+              <button type="button" class="theme-pill" data-spring="calm" aria-pressed="false" data-i18n="sp_calm">Tenang</button>
+              <button type="button" class="theme-pill" data-spring="balanced" aria-pressed="true" data-i18n="sp_bal">Seimbang</button>
+              <button type="button" class="theme-pill" data-spring="snappy" aria-pressed="false" data-i18n="sp_snap">Sigap</button>
+              <button type="button" class="theme-pill" data-spring="bouncy" aria-pressed="false" data-i18n="sp_bounce">Membal</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="fm-controls">
+          <div class="fcaps" id="fcaps">
+            <p class="fcap on" data-i18n-html="cap_0"><b>Living Notch menyatu,</b> jembatan metaball gooey, 7 siluet, &amp; 10 tema (+Auto OS) termasuk CRT Green dan Nothing.</p>
+            <p class="fcap" data-i18n-html="cap_1"><b>4 skin &amp; 5 visualizer,</b> ganti Cover, Vinyl, Cassette Deck, atau Holo CD lengkap waveform scrubber.</p>
+            <p class="fcap" data-i18n-html="cap_2"><b>Lirik dua bahasa,</b> baris terjemahan cached, word-pop karaoke, dan mode Lirik Melayang.</p>
+            <p class="fcap" data-i18n-html="cap_3"><b>Widget lengkap,</b> kurva cuaca 6 jam, waktu sholat, hidrasi, dan baterai TWS.</p>
+            <p class="fcap" data-i18n-html="cap_4"><b>Fokus &amp; aktivitas live,</b> Pomodoro, 8-kanal ambient synth, eye-break 20-20-20, dan teleprompter.</p>
+            <p class="fcap" data-i18n-html="cap_5"><b>Bilah Cepat.</b> Coba &gt;crt, &gt;dotmatrix, &gt;paper, &gt;nothing, &gt;win, atau &gt;profile cinematic.</p>
+          </div>
+          <div class="fm-dots" role="group" aria-label="Pilih bab pratinjau">
+            <button type="button" class="fm-dot" data-jump="0" aria-pressed="true" aria-label="Living Notch"></button>
+            <button type="button" class="fm-dot" data-jump="1" aria-pressed="false" aria-label="Musik"></button>
+            <button type="button" class="fm-dot" data-jump="2" aria-pressed="false" aria-label="Lirik Dua Bahasa"></button>
+            <button type="button" class="fm-dot" data-jump="3" aria-pressed="false" aria-label="Widget"></button>
+            <button type="button" class="fm-dot" data-jump="4" aria-pressed="false" aria-label="Fokus"></button>
+            <button type="button" class="fm-dot" data-jump="5" aria-pressed="false" aria-label="Cepat"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: BALANCED 10-CARD BENTO GRID (6, 3+3, 3+3, 3+3, 3+3, 6) -->
+    <section class="sec" id="features">
+      <div class="wrap">
+        <div class="center">
+          <span class="kick r" data-i18n="feat_kick">Fitur terbaru</span>
+          <h2 class="h2 r blur" data-i18n="feat_h2">Semuanya dalam satu tatapan.</h2>
+          <p class="lede r" data-i18n="feat_lede">Maskot menyatu dengan topi Tamagotchi &amp; Bongo Cat, musik interaktif, synth audio murni, dan alat produktivitas tanpa beban.</p>
+        </div>
+
+        <div class="bento">
+          <!-- CARD 1 (w6 beam): LIVING NOTCH MASCOT LAB V3 -->
+          <article class="card w6 beam r">
+            <span class="card-tag" data-i18n="tag_bot">Living Notch v3 · Maskot Menyatu</span>
+            <h3 data-i18n="c_bot_h">Wajah hidup di kaca notch — plus topi &amp; Bongo Cat</h3>
+            <p data-i18n="c_bot_p">Tanpa bola terpisah — aura bernapas dan sepasang mata bercahaya menyatu langsung di kaca notch. Sekarang dilengkapi 6 topi Tamagotchi, reaksi ketikan Bongo Cat tanpa keylogging, mulut lapar Drag-to-Feed, dan sinkron langsung ke logo navbar.</p>
+            <div class="vis">
+              <div class="bot-lab-grid">
+                <div class="living-notch-stage" id="bot-stage" role="button" tabindex="0" aria-label="Klik untuk mengelus Living Notch">
+                  <div class="giant-notch-housing">
+                    <canvas class="bot-canvas" id="bot-canvas" width="624" height="316" aria-hidden="true"></canvas>
+                  </div>
+                  <div class="bot-stage-footer">
+                    <span data-i18n="bot_hint">Klik untuk mengelus · goyang kursor cepat</span>
+                    <span class="bot-mood" id="bot-mood">Grooving</span>
+                  </div>
+                </div>
+                <div class="ctrl-stack">
+                  <div>
+                    <span class="ctrl-label" data-i18n="bot_aura">Aura internal (ikut ubah logo navbar)</span>
+                    <div class="pill-row">
+                      <button type="button" class="pill" data-bot-color="emerald" aria-pressed="true">Emerald</button>
+                      <button type="button" class="pill" data-bot-color="violet" aria-pressed="false">Violet</button>
+                      <button type="button" class="pill" data-bot-color="cyan" aria-pressed="false">Cyan</button>
+                      <button type="button" class="pill" data-bot-color="amber" aria-pressed="false">Amber</button>
+                      <button type="button" class="pill" data-bot-color="sakura" aria-pressed="false">Sakura</button>
+                    </div>
+                  </div>
+                  <div>
+                    <span class="ctrl-label" data-i18n="bot_eye">Gaya mata &amp; ekspresi</span>
+                    <div class="pill-row">
+                      <button type="button" class="pill" data-bot-eye="pill" aria-pressed="true">Pill</button>
+                      <button type="button" class="pill" data-bot-eye="round" aria-pressed="false">Round</button>
+                      <button type="button" class="pill" data-bot-eye="visor" aria-pressed="false">Visor</button>
+                      <button type="button" class="pill" data-bot-mood="grooving" aria-pressed="true">Grooving</button>
+                      <button type="button" class="pill" data-bot-mood="focused" aria-pressed="false">Focused</button>
+                      <button type="button" class="pill" data-bot-mood="sleeping" aria-pressed="false">Sleep</button>
+                      <button type="button" class="pill" data-bot-mood="charging" aria-pressed="false">Charge</button>
+                      <button type="button" class="pill" id="pet-bot-btn" data-i18n="bot_pet">Elus ^ ^</button>
+                    </div>
+                  </div>
+                  <div>
+                    <span class="ctrl-label" data-i18n="bot_hat_lbl">Topi Tamagotchi</span>
+                    <div class="pill-row">
+                      <button type="button" class="pill" data-bot-hat="none" aria-pressed="true" data-i18n="hat_none">Polos</button>
+                      <button type="button" class="pill" data-bot-hat="coder" aria-pressed="false">Coder</button>
+                      <button type="button" class="pill" data-bot-hat="headset" aria-pressed="false">Headset</button>
+                      <button type="button" class="pill" data-bot-hat="wizard" aria-pressed="false">Wizard</button>
+                      <button type="button" class="pill" data-bot-hat="nightcap" aria-pressed="false">Nightcap</button>
+                      <button type="button" class="pill" data-bot-hat="raincoat" aria-pressed="false">Raincoat</button>
+                    </div>
+                  </div>
+                  <div>
+                    <span class="ctrl-label" data-i18n="bot_bongo_lbl">Reaksi Bongo Cat &amp; Drag-to-Feed</span>
+                    <div class="pill-row">
+                      <button type="button" class="pill" data-bongo="paws" aria-pressed="true">Paws</button>
+                      <button type="button" class="pill" data-bongo="drums" aria-pressed="false">Drums</button>
+                      <button type="button" class="pill" data-bongo="sparks" aria-pressed="false">Sparks</button>
+                      <button type="button" class="pill" id="bongo-tap-btn" data-i18n="bongo_tap">Ketuk!</button>
+                      <button type="button" class="pill" id="feed-toggle-btn" aria-pressed="false" data-i18n="feed_btn">Drag-to-Feed</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARD 2 (w3): 4 PLAYER SKINS, 5 VISUALIZERS & DUAL-LANG KARAOKE -->
+          <article class="card w3 r">
+            <span class="card-tag">Cassette · Holo CD · Dual-Lang · LRCLIB</span>
+            <h3 data-i18n="c_lyr_h">Skin pemutar, visualizer &amp; lirik dua bahasa</h3>
+            <p data-i18n="c_lyr_p">Ganti 5 mode visualizer live, lihat terjemahan lirik otomatis di bawah baris karaoke, sinkron MV 1 klik, atau lepaskan Lirik Melayang.</p>
+            <div class="vis">
+              <canvas class="card-viz-canvas" id="card-viz-canvas" width="460" height="58" aria-label="Pratinjau visualizer audio"></canvas>
+              <div class="pill-row" role="group" aria-label="Pilih visualizer">
+                <button type="button" class="pill" data-cviz="bars" aria-pressed="true">Bars</button>
+                <button type="button" class="pill" data-cviz="jelly" aria-pressed="false">Jelly</button>
+                <button type="button" class="pill" data-cviz="halo" aria-pressed="false">Halo</button>
+                <button type="button" class="pill" data-cviz="wave" aria-pressed="false">Wave</button>
+                <button type="button" class="pill" data-cviz="vu" aria-pressed="false">VU</button>
+              </div>
+              <div class="karaoke-box" id="card-karaoke-box">
+                <div class="k-line">Hujan tipis jatuh di tepi layar</div>
+                <div class="k-line active" id="card-karaoke-line">Lampu kota menyala di atas kaca tenang</div>
+                <div class="k-sub" id="card-karaoke-sub">City lights glow softly across calm glass</div>
+              </div>
+              <div class="pill-row">
+                <button type="button" class="pill" id="card-sync-m">-0.5s</button>
+                <button type="button" class="pill" id="card-sync-mv">MV -12s</button>
+                <button type="button" class="pill" id="card-sync-p">+0.5s</button>
+                <span class="pill" id="card-sync-val" style="pointer-events:none">0.0s</span>
+                <button type="button" class="pill" id="card-duallang-btn" aria-pressed="true" data-i18n="dual_lbl">Dua Bahasa</button>
+                <button type="button" class="pill" id="card-float-btn" aria-pressed="false" data-i18n="float_lbl">Melayang</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARD 3 (w3): 8-CHANNEL PROCEDURAL AMBIENT MIXER -->
+          <article class="card w3 r">
+            <span class="card-tag" data-i18n="tag_audio">8-kanal synth prosedural offline</span>
+            <h3 data-i18n="c_amb_h">Mixer suara ambient 8-kanal</h3>
+            <p data-i18n="c_amb_p">Racik suasana kerja dari Hujan, Brown/Pink Noise, Ombak, Api, Angin, Jangkrik, hingga Vinyl crackle — disintesis langsung tanpa satu file MP3 pun.</p>
+            <div class="vis">
+              <div class="amb-head">
+                <span class="amb-status" id="amb-status" data-i18n="amb_idle">Siap · geser fader untuk mulai</span>
+                <button type="button" class="pill" id="amb-mute-btn" data-i18n="amb_stop">Senyap</button>
+              </div>
+              <div class="amb-grid" id="amb-grid">
+                <label class="amb-ch"><span data-i18n="amb_rain">Hujan</span><input type="range" min="0" max="100" value="0" data-amb-ch="rain"></label>
+                <label class="amb-ch"><span>Brown</span><input type="range" min="0" max="100" value="0" data-amb-ch="brown"></label>
+                <label class="amb-ch"><span>Pink</span><input type="range" min="0" max="100" value="0" data-amb-ch="pink"></label>
+                <label class="amb-ch"><span data-i18n="amb_ocean">Ombak</span><input type="range" min="0" max="100" value="0" data-amb-ch="ocean"></label>
+                <label class="amb-ch"><span data-i18n="amb_fire">Api</span><input type="range" min="0" max="100" value="0" data-amb-ch="fire"></label>
+                <label class="amb-ch"><span data-i18n="amb_wind">Angin</span><input type="range" min="0" max="100" value="0" data-amb-ch="wind"></label>
+                <label class="amb-ch"><span data-i18n="amb_crickets">Jangkrik</span><input type="range" min="0" max="100" value="0" data-amb-ch="crickets"></label>
+                <label class="amb-ch"><span>Vinyl</span><input type="range" min="0" max="100" value="0" data-amb-ch="vinyl"></label>
+              </div>
+              <div class="pill-row">
+                <button type="button" class="pill" data-amb-preset="focus" data-i18n="amb_pfoc">Preset Fokus</button>
+                <button type="button" class="pill" data-amb-preset="camp" data-i18n="amb_pcamp">Malam Api Unggun</button>
+                <button type="button" class="pill" data-amb-preset="cafe" data-i18n="amb_pcafe">Lo-Fi Vinyl</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARD 4 (w3): WEATHER 6H CURVE, PRAYER & HYDRATION -->
+          <article class="card w3 r">
+            <span class="card-tag">MET Norway · Kemenag · Hidrasi</span>
+            <h3 data-i18n="c_wid_h">Cuaca 6 jam, sholat &amp; hidrasi</h3>
+            <p data-i18n="c_wid_p">Kurva suhu 6 jam, jadwal sholat offline lintas metode, fase bulan, pelacak minum harian dengan ledakan partikel, dan baterai TWS.</p>
+            <div class="vis">
+              <canvas class="wx-canvas" id="card-wx-canvas" width="420" height="86" aria-label="Kurva suhu 6 jam"></canvas>
+              <div class="n-prayer-grid">
+                <div><span>Subuh</span><span>04:34</span></div>
+                <div><span>Dzuhur</span><span>11:55</span></div>
+                <div><span>Ashar</span><span>15:16</span></div>
+                <div class="next"><span>Maghrib</span><span>18:05</span></div>
+              </div>
+              <div class="hydro-bar">
+                <span id="hydro-readout">Hidrasi hari ini: 5 / 8 gelas</span>
+                <button type="button" class="pill" id="hydro-add-btn">+1 gelas</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARD 5 (w3): POMODORO & LIVE ACTIVITIES -->
+          <article class="card w3 r">
+            <span class="card-tag" data-i18n="tag_live">Fokus &amp; Aktivitas Live</span>
+            <h3 data-i18n="c_foc_h">Pomodoro, USB HUD, AI &amp; Teleprompter</h3>
+            <p data-i18n="c_foc_p">Timer Pomodoro, pengingat istirahat mata 20-20-20, status AI Coding Agent, deteksi USB colok-cabut, Download Watcher, dan Teleprompter di tepi kamera.</p>
+            <div class="vis">
+              <div class="pomo-row">
+                <span class="pomo-clock" id="pomo-clock">25:00</span>
+                <div class="pill-row">
+                  <button type="button" class="pill" id="pomo-toggle" aria-pressed="false" data-i18n="pomo_start">Mulai</button>
+                  <button type="button" class="pill" id="pomo-reset" data-i18n="pomo_reset">Ulang</button>
+                </div>
+              </div>
+              <div class="live-feed" id="live-feed">
+                <div class="live-feed-top">
+                  <span style="display:inline-flex;align-items:center;gap:7px"><i class="live-dot" aria-hidden="true"></i><strong id="live-act-title">AI Agent Bridge</strong></span>
+                  <span class="n-chip" id="live-act-badge">agent-status.json</span>
+                </div>
+                <span id="live-act-desc">Build selesai · 0 error · siap ditinjau</span>
+              </div>
+              <div class="pill-row">
+                <button type="button" class="pill" data-lact="ai" aria-pressed="true">AI Agent</button>
+                <button type="button" class="pill" data-lact="usb" aria-pressed="false">USB HUD</button>
+                <button type="button" class="pill" data-lact="prompter" aria-pressed="false">Prompter</button>
+                <button type="button" class="pill" data-lact="eye" aria-pressed="false">20-20-20</button>
+                <button type="button" class="pill" data-lact="dl" aria-pressed="false">Downloads</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARD 6 (w3): QUICK BAR, 6 PROFILES & BOSS-KEY PRIVACY MASK -->
+          <article class="card w3 r">
+            <span class="card-tag">Ctrl + Alt + Space · Boss-Key</span>
+            <h3 data-i18n="c_qck_h">Bilah Cepat, 6 profil &amp; Boss-Key</h3>
+            <p data-i18n="c_qck_p">Kalkulator offline, pencari jendela (&gt;win), ganti tema/siluet instan, 6 profil bawaan, dan Boss-Key (Ctrl+Alt+H) untuk menyamarkan info sensitif seketika.</p>
+            <div class="vis">
+              <div id="boss-mask-target" style="display:flex;flex-direction:column;gap:10px;">
+                <label class="sr-only" for="card-q-input">Coba kalkulator atau perintah cepat</label>
+                <input class="q-input" id="card-q-input" type="text" value="125*4=" autocomplete="off">
+                <div class="q-out" id="card-q-out" aria-live="polite">
+                  <strong>500</strong>
+                  <span data-i18n="q_calc_hint">Kalkulator offline</span>
+                </div>
+              </div>
+              <div class="pill-row">
+                <button type="button" class="pill" data-qchip=">crt">&gt;crt</button>
+                <button type="button" class="pill" data-qchip=">paper">&gt;paper</button>
+                <button type="button" class="pill" data-qchip=">nothing">&gt;nothing</button>
+                <button type="button" class="pill" data-qchip=">dotmatrix">&gt;dotmatrix</button>
+                <button type="button" class="pill" data-qchip=">cassette">&gt;cassette</button>
+                <button type="button" class="pill" id="boss-key-btn" aria-pressed="false">Boss-Key</button>
+              </div>
+              <div class="pill-row" aria-label="6 profil bawaan">
+                <button type="button" class="pill" data-prof="balanced" aria-pressed="true">balanced</button>
+                <button type="button" class="pill" data-prof="cinematic" aria-pressed="false">cinematic</button>
+                <button type="button" class="pill" data-prof="minimal" aria-pressed="false">minimal</button>
+                <button type="button" class="pill" data-prof="performance" aria-pressed="false">perf</button>
+                <button type="button" class="pill" data-prof="gaming" aria-pressed="false">gaming</button>
+                <button type="button" class="pill" data-prof="stream" aria-pressed="false">stream</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARD 7 (w3): FILE SHELF, BATCH ZIP, SHA-256 & OFFLINE QR -->
+          <article class="card w3 r">
+            <span class="card-tag">DoDragDrop · ZIP · SHA-256 · QR</span>
+            <h3 data-i18n="c_tray_h">Rak file, batch ZIP, SHA-256 &amp; QR</h3>
+            <p data-i18n="c_tray_p">Parkir file lintas jendela, konversi JPG/PNG, arsip ZIP 1 klik, cek integritas SHA-256 (#) langsung di browser ini, dan QR offline.</p>
+            <div class="vis">
+              <div class="tray-flex">
+                <div style="display:flex;flex-direction:column;gap:8px;">
+                  <div class="tray-item">
+                    <span>xure-demo.bin</span>
+                    <div class="pill-row">
+                      <button type="button" class="pill" id="tray-conv-btn">→ JPG</button>
+                      <button type="button" class="pill" id="tray-zip-btn">ZIP</button>
+                      <button type="button" class="pill" id="tray-sha-btn"># SHA</button>
+                    </div>
+                  </div>
+                  <div class="tray-item">
+                    <span id="tray-msg" data-i18n="tray_ready">Siap diseret, ZIP, atau hitung SHA-256</span>
+                  </div>
+                </div>
+                <canvas class="qr-box" id="card-qr-canvas" width="92" height="92" aria-label="Pratinjau QR offline"></canvas>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARD 8 (w3): MECHANICAL KEYBOARD SYNTH & KEYSTROKE OSD -->
+          <article class="card w3 r">
+            <span class="card-tag" data-i18n="tag_mech">Synth switch + Keystroke OSD</span>
+            <h3 data-i18n="c_mech_h">Keyboard mekanik &amp; OSD tombol</h3>
+            <p data-i18n="c_mech_p">Coba 4 profil suara switch mekanik prosedural (Thocky, Creamy, Typewriter, Soft) langsung di Web Audio sambil melihat HUD tombol mengambang.</p>
+            <div class="vis">
+              <div class="pill-row" role="group" aria-label="Profil switch mekanik">
+                <button type="button" class="pill" data-mech="thocky" aria-pressed="true">Thocky</button>
+                <button type="button" class="pill" data-mech="creamy" aria-pressed="false">Creamy</button>
+                <button type="button" class="pill" data-mech="typewriter" aria-pressed="false">Typewriter</button>
+                <button type="button" class="pill" data-mech="soft" aria-pressed="false">Soft</button>
+              </div>
+              <div class="mech-keys">
+                <button type="button" class="mech-key" data-klabel="Ctrl">Ctrl</button>
+                <button type="button" class="mech-key" data-klabel="Alt">Alt</button>
+                <button type="button" class="mech-key" data-klabel="Space">Space</button>
+                <button type="button" class="mech-key" data-klabel="Enter">↵</button>
+              </div>
+              <span style="font-size:12px;color:var(--muted)" data-i18n="mech_hint">Hanya hitung ketukan untuk Bongo Cat — nol perekaman isi teks.</span>
+            </div>
+          </article>
+
+          <!-- CARD 9 (w3): PER-APP VOLUME MIXER, OUTPUT SWITCHER & EXTRA DIMMER -->
+          <article class="card w3 r">
+            <span class="card-tag" data-i18n="tag_ctrl">Pusat Kontrol</span>
+            <h3 data-i18n="c_mix_h">Mixer aplikasi &amp; redup ekstra</h3>
+            <p data-i18n="c_mix_p">Atur volume tiap aplikasi langsung di notch, ganti output audio 1 klik, aktifkan Redup Ekstra malam hari, dan ubah Mode Daya.</p>
+            <div class="vis">
+              <div class="mixer-rows">
+                <div class="mixer-row">
+                  <span>Spotify</span>
+                  <input type="range" min="0" max="100" value="78" data-mix="sp" aria-label="Volume Spotify">
+                  <span id="mix-sp">78%</span>
+                </div>
+                <div class="mixer-row">
+                  <span>Browser</span>
+                  <input type="range" min="0" max="100" value="45" data-mix="br" aria-label="Volume Browser">
+                  <span id="mix-br">45%</span>
+                </div>
+              </div>
+              <div class="pill-row">
+                <button type="button" class="pill" id="audio-out-btn">Speakers</button>
+                <button type="button" class="pill" id="dimmer-btn" aria-pressed="false" data-i18n="ctrl_dim">Redup Ekstra</button>
+                <button type="button" class="pill" id="power-plan-btn" data-i18n="ctrl_pwr">Seimbang</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- CARD 10 (w6): TAB ERGONOMICS + 5-FORMAT COLOR LOUPE W/ WCAG & HARMONIES -->
+          <article class="card w6 r">
+            <span class="card-tag">Ghost Alt · Pin Snip · WCAG Loupe · Palette Harmony</span>
+            <h3 data-i18n="c_ergo_h">Ramah tab, lup warna WCAG &amp; harmoni palet</h3>
+            <p data-i18n="c_ergo_p">Tahan Alt atau klik kanan untuk tembus klik langsung ke tab browser, strip auto-hide 5px, Pin tangkapan layar mengambang, OCR offline, plus lup warna 11×11 dengan cek kontras WCAG AA/AAA dan generator warna harmonis.</p>
+            <div class="vis">
+              <div class="ergo-wide-grid">
+                <div style="display:flex;flex-direction:column;gap:12px;">
+                  <div class="ergo-preview" id="ergo-preview">
+                    <div class="ergo-tabs-bg" aria-hidden="true"><span>Tab 1</span><span>Tab 2</span><span>Tab 3</span><span>Tab 4</span></div>
+                    <div class="ergo-capsule" id="ergo-capsule">Xure Notch</div>
+                  </div>
+                  <div class="pill-row">
+                    <button type="button" class="pill" id="ergo-ghost-btn" aria-pressed="false" data-i18n="ergo_ghost">Simulasi Tembus Alt</button>
+                    <button type="button" class="pill" id="ergo-strip-btn" aria-pressed="false" data-i18n="ergo_strip">Mode Strip 5px</button>
+                    <button type="button" class="pill" id="ergo-shake-btn" data-i18n="ergo_shake">Shake-to-Summon</button>
+                  </div>
+                </div>
+
+                <div class="loupe-box">
+                  <div class="loupe-top">
+                    <div class="loupe-left">
+                      <button type="button" class="loupe-swatch" id="loupe-swatch" title="Klik untuk ganti warna contoh" aria-label="Ganti warna contoh"></button>
+                      <div>
+                        <div class="loupe-code" id="loupe-code">#409CFF</div>
+                        <span style="font-size:12px;color:var(--muted)" data-i18n="loupe_hint">Klik swatch untuk ganti warna</span>
+                      </div>
+                    </div>
+                    <span class="wcag-badge" id="wcag-badge">AAA · 7.4:1</span>
+                  </div>
+                  <div class="pill-row">
+                    <button type="button" class="pill" data-cfmt="hex" aria-pressed="true">HEX</button>
+                    <button type="button" class="pill" data-cfmt="rgb" aria-pressed="false">RGB</button>
+                    <button type="button" class="pill" data-cfmt="hsl" aria-pressed="false">HSL</button>
+                    <button type="button" class="pill" data-cfmt="oklch" aria-pressed="false">OKLCH</button>
+                    <button type="button" class="pill" data-cfmt="tw" aria-pressed="false">Tailwind</button>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                    <div class="pill-row">
+                      <button type="button" class="pill" data-harm="comp" aria-pressed="true">Comp</button>
+                      <button type="button" class="pill" data-harm="analog" aria-pressed="false">Analog</button>
+                      <button type="button" class="pill" data-harm="triad" aria-pressed="false">Triad</button>
+                    </div>
+                    <div class="harm-dots" id="harm-dots" aria-label="Warna harmonis"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: REAL SCREENSHOT GALLERY + LIGHTBOX -->
+    <section class="sec" id="gallery">
+      <div class="wrap">
+        <div class="center">
+          <span class="kick r" data-i18n="gal_kick">Tangkapan asli</span>
+          <h2 class="h2 r blur" data-i18n="gal_h2">Langsung dari aplikasi Xure.</h2>
+          <p class="lede r" data-i18n="gal_lede">Semua tampilan di bawah adalah hasil render native aplikasi — klik gambar mana pun untuk melihat lebih dekat.</p>
+        </div>
+
+        <div class="gal-filters" role="group" aria-label="Filter galeri">
+          <button type="button" class="pill" data-gfilter="all" aria-pressed="true" data-i18n="gf_all">Semua (13)</button>
+          <button type="button" class="pill" data-gfilter="media" aria-pressed="false" data-i18n="gf_media">Media &amp; Skin</button>
+          <button type="button" class="pill" data-gfilter="theme" aria-pressed="false" data-i18n="gf_theme">Tema &amp; Siluet</button>
+          <button type="button" class="pill" data-gfilter="tools" aria-pressed="false" data-i18n="gf_tools">Alat &amp; Pengaturan</button>
+        </div>
+
+        <div class="gal-grid" id="gal-grid">
+          <button type="button" class="shot-card hero-shot r" data-cat="media" data-src="/screenshots/collapsed-karaoke.png" data-title="Collapsed Karaoke &amp; Living Notch" data-desc="Kapsul ringkas dengan mata menyatu dan baris karaoke real-time.">
+            <div class="shot-img-wrap"><img src="/screenshots/collapsed-karaoke.png" alt="Xure Notch ringkas dengan lirik karaoke" loading="lazy"></div>
+            <div class="shot-meta"><strong>Living Notch &amp; Karaoke</strong><span>Kapsul ringkas dengan lirik aktif real-time</span></div>
+          </button>
+
+          <button type="button" class="shot-card r" data-cat="media" data-src="/screenshots/media-cassette.png" data-title="Cassette Deck Skin" data-desc="Reel berputar mengikuti progres lagu dan bergetar mengikuti bass.">
+            <div class="shot-img-wrap"><img src="/screenshots/media-cassette.png" alt="Pemutar Xure Notch skin Cassette Deck" loading="lazy"></div>
+            <div class="shot-meta"><strong>Cassette Deck Skin</strong><span>Reel bergeser sesuai progres lagu</span></div>
+          </button>
+
+          <button type="button" class="shot-card r" data-cat="media" data-src="/screenshots/media-holocd.png" data-title="Holo CD Skin" data-desc="Piringan Holo CD dengan kilau pelangi berputar.">
+            <div class="shot-img-wrap"><img src="/screenshots/media-holocd.png" alt="Pemutar Xure Notch skin Holo CD" loading="lazy"></div>
+            <div class="shot-meta"><strong>Holo CD Skin</strong><span>Kilau pelangi berputar lembut</span></div>
+          </button>
+
+          <button type="button" class="shot-card r" data-cat="media" data-src="/screenshots/media-lyrics.png" data-title="Live Dual-Language Lyrics" data-desc="Lirik karaoke interaktif lengkap terjemahan cached.">
+            <div class="shot-img-wrap"><img src="/screenshots/media-lyrics.png" alt="Lirik langsung di Xure Notch" loading="lazy"></div>
+            <div class="shot-meta"><strong>Lirik Karaoke Live</strong><span>Klik baris lirik untuk seek lagu</span></div>
+          </button>
+
+          <button type="button" class="shot-card r" data-cat="tools" data-src="/screenshots/control-center.png" data-title="Control Center &amp; Per-App Mixer" data-desc="Mixer per aplikasi, output switcher, Redup Ekstra, dan mode daya.">
+            <div class="shot-img-wrap"><img src="/screenshots/control-center.png" alt="Pusat kontrol Xure Notch" loading="lazy"></div>
+            <div class="shot-meta"><strong>Pusat Kontrol</strong><span>Mixer per aplikasi &amp; Redup Ekstra</span></div>
+          </button>
+
+          <button type="button" class="shot-card r" data-cat="tools" data-src="/screenshots/focus.png" data-title="Focus &amp; 8-Channel Ambient Mixer" data-desc="Pomodoro, daftar tugas, dan synthesizer 8-kanal offline.">
+            <div class="shot-img-wrap"><img src="/screenshots/focus.png" alt="Tab Fokus dan ambient mixer Xure Notch" loading="lazy"></div>
+            <div class="shot-meta"><strong>Fokus &amp; Ambient</strong><span>Pomodoro + synth 8-kanal tanpa MP3</span></div>
+          </button>
+
+          <button type="button" class="shot-card r" data-cat="theme" data-src="/screenshots/theme-crt-dotmatrix.png" data-title="CRT Green + Dot Matrix Silhouette" data-desc="Tema fosfor retro lengkap scanline berpadu siluet dot matrix.">
+            <div class="shot-img-wrap"><img src="/screenshots/theme-crt-dotmatrix.png" alt="Tema CRT Green dan siluet Dot Matrix" loading="lazy"></div>
+            <div class="shot-meta"><strong>CRT Green + Dot Matrix</strong><span>Scanline retro berpadu siluet matriks</span></div>
+          </button>
+
+          <button type="button" class="shot-card r" data-cat="theme" data-src="/screenshots/theme-matte-paper.png" data-title="Matte Paper Theme" data-desc="Tema terang hangat bergaya editorial kertas matte.">
+            <div class="shot-img-wrap"><img src="/screenshots/theme-matte-paper.png" alt="Tema Matte Paper di Xure Notch" loading="lazy"></div>
+            <div class="shot-meta"><strong>Matte Paper</strong><span>Nuansa terang hangat bergaya editorial</span></div>
+          </button>
+
+          <button type="button" class="shot-card r" data-cat="tools" data-src="/screenshots/widgets.png" data-title="Widgets, Weather 6h &amp; Prayer" data-desc="Kurva suhu MET Norway, waktu sholat offline, hidrasi, dan baterai TWS.">
+            <div class="shot-img-wrap"><img src="/screenshots/widgets.png" alt="Widget cuaca dan waktu sholat Xure Notch" loading="lazy"></div>
+            <div class="shot-meta"><strong>Widget Harian</strong><span>Cuaca 6 jam, sholat &amp; hidrasi</span></div>
+          </button>
+
+          <button type="button" class="shot-card r" data-cat="tools" data-src="/screenshots/spotlight.png" data-title="Quick Spotlight Bar" data-desc="Kalkulator, terjemahan, kurs, pencari jendela, dan perintah cepat.">
+            <div class="shot-img-wrap"><img src="/screenshots/spotlight.png" alt="Bilah Cepat Spotlight Xure Notch" loading="lazy"></div>
+            <div class="shot-meta"><strong>Bilah Cepat</strong><span>Kalkulator &amp; perintah &gt;tema / &gt;win</span></div>
+          </button>
+
+          <button type="button" class="shot-card settings-shot r" data-cat="tools" data-src="/screenshots/settings.png" data-title="Settings with Live Inline Previews" data-desc="8 bagian Pengaturan dengan pencarian Ctrl+F, pratinjau langsung, dan tombol Keluar.">
+            <div class="shot-img-wrap"><img src="/screenshots/settings.png" alt="Halaman Pengaturan Xure Notch" loading="lazy"></div>
+            <div class="shot-meta"><strong>Pengaturan v1.0</strong><span>8 bagian searchable &amp; live preview</span></div>
+          </button>
+
+          <button type="button" class="shot-card settings-shot r" data-cat="media" data-src="/screenshots/settings-media.png" data-title="Media &amp; Skin Settings" data-desc="Pilihan skin pemutar, 5 visualizer, dan pengaturan lirik dua bahasa.">
+            <div class="shot-img-wrap"><img src="/screenshots/settings-media.png" alt="Pengaturan Media Xure Notch" loading="lazy"></div>
+            <div class="shot-meta"><strong>Pengaturan Media</strong><span>Skin pemutar, visualizer &amp; lirik</span></div>
+          </button>
+
+          <button type="button" class="shot-card settings-shot r" data-cat="theme" data-src="/screenshots/settings-motion.png" data-title="Motion, FX &amp; Spring Presets" data-desc="Preset pegas, squash &amp; stretch, metaball gooey, dan refraksi live.">
+            <div class="shot-img-wrap"><img src="/screenshots/settings-motion.png" alt="Pengaturan Gerak dan Efek Xure Notch" loading="lazy"></div>
+            <div class="shot-meta"><strong>Motion &amp; FX</strong><span>Preset pegas, refraksi &amp; partikel</span></div>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: 6 GLOBAL HOTKEYS -->
+    <section class="sec" id="hotkeys">
+      <div class="wrap">
+        <div class="center">
+          <span class="kick r" data-i18n="hk_kick">Pintasan</span>
+          <h2 class="h2 r blur" data-i18n="hk_h2">Enam pintasan dari mana saja.</h2>
+        </div>
+
+        <div class="hk-grid">
+          <div class="hk-card r"><span class="hk-keys">Ctrl + Alt + N</span><p data-i18n="hk_1">Buka atau tutup Xure Notch</p></div>
+          <div class="hk-card r" style="--d:.05s"><span class="hk-keys">Ctrl + Alt + Space</span><p data-i18n="hk_2">Bilah Cepat, kalkulator, jendela &gt;win, perintah tema</p></div>
+          <div class="hk-card r" style="--d:.1s"><span class="hk-keys">Ctrl + Alt + O</span><p data-i18n="hk_3">Jalankan Smart Offline OCR</p></div>
+          <div class="hk-card r" style="--d:.15s"><span class="hk-keys">Ctrl + Alt + S</span><p data-i18n="hk_4">Snip instan (tekan P untuk Pin mengambang)</p></div>
+          <div class="hk-card r" style="--d:.2s"><span class="hk-keys">Ctrl + Alt + C</span><p data-i18n="hk_5">Lup warna WCAG &amp; Harmoni (5 format)</p></div>
+          <div class="hk-card r" style="--d:.25s"><span class="hk-keys">Ctrl + Alt + H</span><p data-i18n="hk_6">Boss-Key: samarkan info sensitif seketika</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: PRIVACY & NATIVE ARCHITECTURE -->
+    <section class="sec" id="privacy">
+      <div class="wrap">
+        <div class="center">
+          <span class="kick r" data-i18n="priv_kick">Privasi &amp; performa</span>
+          <h2 class="h2 r blur" data-i18n="priv_h2">Milik Anda, tetap di perangkat Anda.</h2>
+        </div>
+
+        <div class="priv-grid">
+          <div class="priv-card r">
+            <div class="priv-ico" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <h3 data-i18n="p1_h">Lokal sepenuhnya</h3>
+            <p data-i18n="p1_p">Pengaturan, tugas, catatan, riwayat warna, dan berkas tersimpan lokal di perangkat Anda. Bongo Cat hanya menghitung ketukan — tidak pernah membaca isi ketikan.</p>
+          </div>
+          <div class="priv-card r" style="--d:.08s">
+            <div class="priv-ico" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3 data-i18n="p2_h">Gratis tanpa akun</h3>
+            <p data-i18n="p2_p">100% gratis berlisensi MIT tanpa langganan, tanpa kunci API berbayar, tanpa iklan, dan tanpa telemetri/analitik.</p>
+          </div>
+          <div class="priv-card r" style="--d:.16s">
+            <div class="priv-ico" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <h3 data-i18n="p3_h">Ringan dengan Rust</h3>
+            <p data-i18n="p3_p">Dibangun secara native tanpa Electron atau WebView2. Animasi mulus hingga 165 Hz dan tidur di ~0% CPU saat diam.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 7: DOWNLOAD -->
+    <section class="sec" id="download">
+      <div class="wrap">
+        <div class="dl-box r">
+          <h2 class="h2" data-i18n="dl_h2">Mulai pakai Xure.</h2>
+          <p class="lede" style="margin-top:0" data-i18n="dl_lede">Rilis perdana tersedia untuk Windows 10 dan 11. Langsung jalankan, atau bangun sendiri dari kode sumber Rust.</p>
+
+          <div class="dl2">
+            <a class="btn btn-primary magnetic" href="https://github.com/Apexures/xure/releases/latest" target="_blank" rel="noopener">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+              <span class="btn-t">
+                <small data-i18n="dl_rel_sub">Rilis perdana · Windows 10/11</small>
+                <strong data-i18n="dl_rel_main">Unduh Xure</strong>
+              </span>
+            </a>
+            <a class="btn btn-alt magnetic" href="https://github.com/Apexures/xure#readme" target="_blank" rel="noopener">
+              <span class="btn-t">
+                <small>README.md</small>
+                <strong data-i18n="dl_doc">Dokumentasi</strong>
+              </span>
+            </a>
+          </div>
+
+          <div class="code-bar">
+            <code>git clone https://github.com/Apexures/xure; cd xure; cargo build --release</code>
+            <button type="button" class="pill" id="copy-cmd-btn" data-i18n="dl_copy">Salin</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- LIGHTBOX MODAL FOR REAL SCREENSHOTS -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-labelledby="lb-title" hidden>
+    <img id="lb-img" src="" alt="">
+    <div class="lb-bar">
+      <button type="button" class="pill" id="lb-prev" aria-label="Sebelumnya">‹</button>
+      <div style="text-align:center;">
+        <strong id="lb-title" style="color:#fff;display:block"></strong>
+        <span id="lb-desc" style="font-size:12.5px;color:var(--muted)"></span>
+      </div>
+      <button type="button" class="pill" id="lb-next" aria-label="Berikutnya">›</button>
+      <button type="button" class="pill" id="lb-close" data-i18n="lb_close">Tutup</button>
+    </div>
+  </div>
+
+  <footer>
+    <div class="wrap">
+      <span data-i18n="ft_left">© 2026 Xure · Lisensi MIT · Lirik YouTube Music &amp; LRCLIB · Cuaca MET Norway</span>
+      <div class="f-links">
+        <a href="#story" data-i18n="nav_tour">Pratinjau</a>
+        <a href="#features" data-i18n="nav_features">Fitur</a>
+        <a href="#gallery" data-i18n="nav_gallery">Galeri</a>
+        <a href="#hotkeys" data-i18n="nav_hotkeys">Pintasan</a>
+        <a href="#privacy" data-i18n="nav_privacy">Privasi</a>
+        <a href="https://github.com/Apexures/xure" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
